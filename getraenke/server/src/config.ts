@@ -27,6 +27,7 @@ interface AddonOptions {
   automatische_sicherung?: unknown;
   sicherungen_behalten?: unknown;
   log_level?: unknown;
+  oeffentliche_url?: unknown;
 }
 
 function leseOptionen(): AddonOptions {
@@ -63,6 +64,75 @@ export const PORT = Number(process.env.PORT) || 8099;
 export const APP_TITEL = text(optionen.titel) || process.env.APP_TITEL?.trim() || 'Getränkeverwaltung';
 export const APP_UNTERTITEL = text(optionen.untertitel)
   ?? (process.env.APP_UNTERTITEL?.trim() || 'Lagerbestand, Einkauf & Kassenbericht');
+
+/**
+ * Bringt die Option `oeffentliche_url` in eine verlässliche Form – oder
+ * liefert '', wenn damit nichts anzufangen ist.
+ *
+ * - ohne Schema wird `https://` angenommen („getraenke.example.de")
+ * - nur http und https; alles andere wird mit Warnung verworfen
+ * - Benutzername/Passwort in der Adresse fliegen raus – sie landeten sonst
+ *   als Link in der Oberfläche
+ * - Schrägstriche am Ende des Pfads fallen weg, Query und Fragment bleiben
+ *   unangetastet
+ *
+ * `warne` ist austauschbar, damit sich die Funktion ohne Konsolenrauschen
+ * prüfen lässt.
+ */
+export function normalisiereOeffentlicheUrl(
+  roh: unknown,
+  warne: (meldung: string) => void = meldung => console.warn(meldung),
+): string {
+  if (typeof roh !== 'string') return '';
+  const wert = roh.trim();
+  if (wert === '') return '';
+
+  // bashio liefert für eine nicht gesetzte Option den Text "null".
+  if (wert.toLowerCase() === 'null') {
+    warne('oeffentliche_url: "null" ist keine Adresse – Option wird ignoriert.');
+    return '';
+  }
+
+  const mitSchema = /^[a-z][a-z0-9+.-]*:\/\//i.test(wert) ? wert : `https://${wert}`;
+
+  let url: URL;
+  try {
+    url = new URL(mitSchema);
+  } catch {
+    warne(`oeffentliche_url: "${wert}" ist keine gültige Adresse – Option wird ignoriert.`);
+    return '';
+  }
+
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+    warne(`oeffentliche_url: Nur http:// und https:// sind erlaubt, nicht ${url.protocol}// – Option wird ignoriert.`);
+    return '';
+  }
+
+  if (url.username || url.password) {
+    warne('oeffentliche_url: Benutzername/Passwort in der Adresse werden entfernt.');
+    url.username = '';
+    url.password = '';
+  }
+
+  url.pathname = url.pathname.replace(/\/+$/, '');
+
+  const ergebnis = url.toString();
+  // Die Wurzel schreibt URL immer als "/" – ohne Query und Fragment ist der
+  // Schrägstrich am Ende nur Ballast.
+  if (url.pathname === '/' && !url.search && !url.hash && ergebnis.endsWith('/')) {
+    return ergebnis.slice(0, -1);
+  }
+  return ergebnis;
+}
+
+/**
+ * Adresse, unter der das Add-on von aussen erreichbar ist – etwa über einen
+ * Reverse Proxy mit https. Die Oberfläche bietet sie als Link an, damit die
+ * Kamera auch dann geht, wenn sie im Ingress-Fenster blockiert ist.
+ */
+export const OEFFENTLICHE_URL = normalisiereOeffentlicheUrl(
+  text(optionen.oeffentliche_url) ?? process.env.APP_PUBLIC_URL,
+);
 
 const jaNein = (wert: unknown, standard: boolean): boolean => {
   if (typeof wert === 'boolean') return wert;

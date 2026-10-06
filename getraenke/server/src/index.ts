@@ -5,10 +5,21 @@ import morgan from 'morgan';
 import fs from 'fs/promises';
 import path from 'path';
 import getraenkeRouter from './routes/getraenke';
-import { withFileLock, loadJsonFile, saveJsonFile, DatenDefektError, laufendeSchreibvorgaenge, raeumeAbbruchReste } from './utils/fileStore';
+import {
+  withFileLock,
+  saveJsonFile,
+  DatenDefektError,
+  laufendeSchreibvorgaenge,
+  raeumeAbbruchReste,
+  legeDefekteDateiBeiseite,
+  dateiStempel,
+} from './utils/fileStore';
+import { ladeDatenbestand, ladeDaten } from './utils/datenbestand';
+import { pruefeImport, ImportFehler } from './utils/importPruefung';
+import { asyncHandler } from './utils/asyncHandler';
 import { starteSicherungsTakt, raeumeImportSicherungen, sicherungsOrdner } from './utils/sicherung';
 import { archiviereAbgeschlosseneJahre, ladeAlleBuchungen, leereArchiv } from './utils/archiv';
-import { migriereAutomatWeg, entferneAutomatFelder, type AltDaten } from './utils/migration';
+import { migriereAutomatWeg } from './utils/migration';
 import type { GetraenkeData } from './types/getraenke';
 import {
   DATA_FILE,
@@ -16,6 +27,7 @@ import {
   PORT,
   APP_TITEL,
   APP_UNTERTITEL,
+  OEFFENTLICHE_URL,
   LOG_REQUESTS,
   ANMELDE_MODUS,
   BENUTZER,
@@ -73,9 +85,13 @@ app.get('/api/health', (_req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
-/** Titelzeile kommt aus den Add-on-Optionen, damit jede Wehr ihre eigene setzen kann. */
+/**
+ * Titelzeile kommt aus den Add-on-Optionen, damit jede Wehr ihre eigene setzen
+ * kann. Die öffentliche Adresse steht ohnehin in jedem Link darauf – sie vor der
+ * Anmeldung zu nennen verrät nichts.
+ */
 app.get('/api/config', (_req, res) => {
-  res.json({ titel: APP_TITEL, untertitel: APP_UNTERTITEL });
+  res.json({ titel: APP_TITEL, untertitel: APP_UNTERTITEL, oeffentlicheUrl: OEFFENTLICHE_URL });
 });
 
 /** Sagt dem Frontend, ob eine Anmeldemaske nötig ist und wer angemeldet ist. */
@@ -129,67 +145,58 @@ app.post('/api/auth/logout', (_req, res) => {
 app.use('/api/getraenke', requireAuth, getraenkeRouter);
 
 /** Komplette Datenbasis als JSON – für Backup und Umzug. */
-app.get('/api/export', requireAuth, async (_req, res) => {
+app.get('/api/export', requireAuth, asyncHandler(async (_req, res) => {
   try {
-    const data = await loadJsonFile<Partial<GetraenkeData>>(DATA_FILE, {});
+    const data = await ladeDaten(DATA_FILE);
     const stamp = new Date().toISOString().slice(0, 10);
     res.setHeader('Content-Disposition', `attachment; filename="getraenke-${stamp}.json"`);
     // Mit dem Archiv – sonst fehlte einem Umzug die halbe Historie.
     res.json({
-      sorten: data.sorten || [],
-      bestand: data.bestand || [],
-      buchungen: await ladeAlleBuchungen(DATA_FILE, data.buchungen || []),
-      events: data.events || [],
-      oberkategorien: data.oberkategorien || [],
+      sorten: data.sorten,
+      bestand: data.bestand,
+      buchungen: await ladeAlleBuchungen(DATA_FILE, data.buchungen),
+      events: data.events,
+      oberkategorien: data.oberkategorien,
     });
   } catch (err) {
     console.error('Fehler beim Export:', err);
+    res.removeHeader('Content-Disposition');
     res.status(500).json({ error: 'Serverfehler beim Export' });
   }
-});
+}));
+
+/**
+ * Bisherigen Stand für die Import-Sicherung lesen. Ist die Datei beschädigt,
+ * wird sie unverändert als `…json.defekt-<zeitstempel>` daneben gelegt und der
+ * Import läuft weiter – genau dafür ist er in so einer Lage da.
+ */
+async function bisherigerStandFuerImport(): Promise<Partial<GetraenkeData> | null> {
+  try {
+    return await ladeDatenbestand(DATA_FILE);
+  } catch (err) {
+    if (!(err instanceof DatenDefektError)) throw err;
+    const beiseite = await legeDefekteDateiBeiseite(DATA_FILE);
+    console.warn(`⚠️  Bisheriger Datenbestand ist beschädigt (${err.ursache instanceof Error ? err.ursache.message : err.ursache}).`);
+    console.warn(`   Unverändert zur Seite gelegt als ${beiseite} – der Import ersetzt ihn.`);
+    return null;
+  }
+}
 
 /**
  * Import einer getraenke.json (z.B. aus der bestehenden Einsatzstatistik).
  * Überschreibt den kompletten Datenbestand; vorher wird eine Sicherung
  * neben der Datei abgelegt.
  */
-app.post('/api/import', requireAuth, async (req, res) => {
-  const payload = req.body as Partial<GetraenkeData> | undefined;
-
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
-    return res.status(400).json({ error: 'Ungültige Datei: Es wird ein JSON-Objekt erwartet.' });
-  }
-
-  const felder = ['sorten', 'bestand', 'buchungen', 'events', 'oberkategorien'] as const;
-  for (const feld of felder) {
-    const wert = payload[feld];
-    if (wert !== undefined && !Array.isArray(wert)) {
-      return res.status(400).json({ error: `Ungültige Datei: "${feld}" muss eine Liste sein.` });
-    }
-  }
-
-  if (felder.every(feld => payload[feld] === undefined)) {
-    return res.status(400).json({ error: 'Ungültige Datei: keine Getränkedaten gefunden.' });
-  }
-
-  // Eine Sicherung aus der Automaten-Zeit brächte die alten Felder zurück –
-  // deshalb beim Import dieselbe Umstellung wie beim Update. Die Umwege über
-  // `unknown` sind hier ehrlich: Was in der Datei steht, kennt der Typ nicht.
-  const roh: AltDaten = {
-    sorten: (payload.sorten || []) as unknown as AltDaten['sorten'],
-    bestand: (payload.bestand || []) as unknown as AltDaten['bestand'],
-    buchungen: payload.buchungen || [],
-    events: payload.events || [],
-    // Sicherungen von vor 1.6.0 haben noch keine Oberkategorien.
-    oberkategorien: payload.oberkategorien || [],
-  };
-  const daten = entferneAutomatFelder(roh) as unknown as GetraenkeData;
-
+app.post('/api/import', requireAuth, asyncHandler(async (req, res) => {
   try {
+    // Prüfen und bereinigen, bevor irgendetwas angefasst wird – ein einziger
+    // kaputter Eintrag lehnt die ganze Datei ab.
+    const daten = pruefeImport(req.body);
+
     await withFileLock(DATA_FILE, async () => {
-      const bisher = await loadJsonFile<Partial<GetraenkeData> | null>(DATA_FILE, null);
+      const bisher = await bisherigerStandFuerImport();
       if (bisher) {
-        const backup = `${DATA_FILE}.backup-${new Date().toISOString().replace(/[:.]/g, '-')}`;
+        const backup = `${DATA_FILE}.backup-${dateiStempel()}`;
         await saveJsonFile(backup, bisher);
       }
       await saveJsonFile(DATA_FILE, daten);
@@ -207,10 +214,13 @@ app.post('/api/import', requireAuth, async (req, res) => {
       events: daten.events.length,
     });
   } catch (err) {
+    if (err instanceof ImportFehler) {
+      return res.status(400).json({ error: err.message });
+    }
     console.error('Fehler beim Import:', err);
     res.status(500).json({ error: 'Serverfehler beim Import' });
   }
-});
+}));
 
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'Unbekannter Endpunkt' });
@@ -226,7 +236,22 @@ app.get('*', (_req, res) => {
 });
 
 // Error handler (Express verlangt die 4-stellige Signatur)
-app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+app.use((err: Error, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+  // Antwort schon unterwegs: Express bricht die Verbindung selbst ab.
+  if (res.headersSent) return next(err);
+
+  // Fehler des JSON-Parsers sind Fehler der Anfrage, nicht des Servers.
+  const { status, type } = err as { status?: number; type?: string };
+  if (type === 'entity.too.large') {
+    return res.status(413).json({ error: 'Die Daten sind zu gross (höchstens 8 MB).' });
+  }
+  if (type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'Ungültiges JSON in der Anfrage.' });
+  }
+  if (typeof status === 'number' && status >= 400 && status < 500) {
+    return res.status(status).json({ error: 'Ungültige Anfrage.' });
+  }
+
   console.error('Server error:', err);
   res.status(500).json({ error: 'Interner Serverfehler' });
 });
@@ -239,7 +264,8 @@ app.use((err: Error, _req: express.Request, res: express.Response, _next: expres
  */
 async function pruefeDatenbestand(): Promise<void> {
   try {
-    const daten = await loadJsonFile<Partial<GetraenkeData> | null>(DATA_FILE, null);
+    // Mit Formprüfung: gültiges JSON in falscher Form ist ebenso ein Defekt.
+    const daten = await ladeDatenbestand(DATA_FILE);
     if (!daten) {
       console.log('📄 Noch keine Daten vorhanden – wird beim ersten Speichern angelegt.');
       return;
@@ -268,13 +294,13 @@ async function pruefeDatenbestand(): Promise<void> {
  * Wiederherstellung alles zurückbringt.
  */
 async function vollstaendigerStand(): Promise<string> {
-  const daten = await loadJsonFile<Partial<GetraenkeData>>(DATA_FILE, {});
+  const daten = await ladeDaten(DATA_FILE);
   return JSON.stringify({
-    sorten: daten.sorten || [],
-    bestand: daten.bestand || [],
-    buchungen: await ladeAlleBuchungen(DATA_FILE, daten.buchungen || []),
-    events: daten.events || [],
-    oberkategorien: daten.oberkategorien || [],
+    sorten: daten.sorten,
+    bestand: daten.bestand,
+    buchungen: await ladeAlleBuchungen(DATA_FILE, daten.buchungen),
+    events: daten.events,
+    oberkategorien: daten.oberkategorien,
   }, null, 2);
 }
 
@@ -326,6 +352,7 @@ async function start() {
     console.log(`🖥️  Frontend: ${PUBLIC_DIR}`);
     console.log(`🔐 Anmeldung: ${ANMELDE_MODUS} (${BENUTZER.length} Benutzer konfiguriert)`);
     console.log(`💾 Automatische Sicherung: ${AUTOMATISCHE_SICHERUNG ? `täglich, ${SICHERUNGEN_BEHALTEN} Stück` : 'aus'}`);
+    console.log(`🌐 Öffentliche Adresse: ${OEFFENTLICHE_URL || 'nicht gesetzt'}`);
   });
 
   /**

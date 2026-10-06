@@ -267,10 +267,12 @@ export interface ScanWarteErgebnis {
   ereignisse: ScanEreignis[];
 }
 
-/** Aus den Add-on-Optionen gesetzte Beschriftung. */
+/** Aus den Add-on-Optionen gesetzte Beschriftung und Adresse. */
 export interface AppConfig {
   titel: string;
   untertitel: string;
+  /** Adresse, unter der das Add-on von aussen erreichbar ist – leer, wenn nicht gesetzt. */
+  oeffentlicheUrl?: string;
 }
 
 /** Antwort von /api/auth/status – steuert, ob die Anmeldemaske erscheint. */

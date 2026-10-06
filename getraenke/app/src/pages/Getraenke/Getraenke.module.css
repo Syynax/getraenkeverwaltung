@@ -1801,6 +1801,16 @@
   margin-bottom: 1rem;
 }
 
+/* Hinweis auf die öffentliche Adresse – lange Adressen dürfen umbrechen. */
+.scanOeffentlich {
+  overflow-wrap: anywhere;
+}
+
+.scanOeffentlich a {
+  color: inherit;
+  font-weight: 600;
+}
+
 .scanManual {
   display: flex;
   gap: 0.5rem;

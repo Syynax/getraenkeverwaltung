@@ -10,6 +10,7 @@ import {
   laufendeSchreibvorgaenge,
   raeumeAbbruchReste,
   DatenDefektError,
+  legeDefekteDateiBeiseite,
 } from './fileStore';
 
 const tempDatei = async (inhalt?: string): Promise<string> => {
@@ -164,4 +165,24 @@ test('Auch ein Fehler gibt die Sperre wieder frei', async () => {
   // Die Datei muss danach weiter benutzbar sein.
   await withFileLock(datei, async () => { await saveJsonFile(datei, { ok: true }); });
   assert.deepEqual(await loadJsonFile(datei, null), { ok: true });
+});
+
+test('Eine defekte Datei wird unverändert daneben gelegt, das Original bleibt', async () => {
+  const datei = await tempDatei('{ halb kaputt');
+  const beiseite = await legeDefekteDateiBeiseite(datei);
+
+  assert.match(path.basename(beiseite), /^daten\.json\.defekt-\d{4}-\d{2}-\d{2}T/);
+  assert.equal(await fs.readFile(beiseite, 'utf-8'), '{ halb kaputt');
+  assert.equal(await fs.readFile(datei, 'utf-8'), '{ halb kaputt');
+});
+
+test('Eine schon beiseitegelegte Datei wird nie überschrieben', async () => {
+  const datei = await tempDatei('alt');
+  const erste = await legeDefekteDateiBeiseite(datei);
+  await fs.writeFile(datei, 'neu', 'utf-8');
+  // Gleicher Zeitstempel ist unwahrscheinlich, aber möglich – dann lieber ein
+  // Fehler als eine überschriebene Kopie.
+  const zweite = await legeDefekteDateiBeiseite(datei).catch(() => null);
+  assert.equal(await fs.readFile(erste, 'utf-8'), 'alt');
+  if (zweite) assert.equal(await fs.readFile(zweite, 'utf-8'), 'neu');
 });

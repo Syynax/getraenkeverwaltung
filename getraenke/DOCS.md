@@ -39,6 +39,7 @@ produkt_lookup: true
 automatische_sicherung: true
 sicherungen_behalten: 14
 log_level: info
+oeffentliche_url: https://getraenke.example.de
 ```
 
 | Option | Bedeutung |
@@ -52,6 +53,29 @@ log_level: info
 | `automatische_sicherung` | Täglich eine Kopie in `/data/sicherungen` ablegen (Standard `true`) |
 | `sicherungen_behalten` | Wie viele Tagessicherungen aufgehoben werden (1–365, Standard 14) |
 | `log_level` | Ab `warning` werden keine Request-Logs mehr geschrieben |
+| `oeffentliche_url` | Adresse, unter der das Add-on von aussen erreichbar ist – optional, siehe unten |
+
+### Öffentliche Adresse (`oeffentliche_url`)
+
+Wer das Add-on zusätzlich über eine eigene Adresse erreichbar gemacht hat – etwa
+`https://getraenke.example.de` über einen Reverse Proxy oder Cloudflare Tunnel
+auf Port 8099 –, trägt sie hier ein. Das Add-on selbst stellt dabei nichts
+bereit, es kennt die Adresse nur:
+
+- In der Kopfleiste erscheint **Extern öffnen**; der Link öffnet die App in
+  einem neuen Tab.
+- Im Scannen-Tab wird sie als Ausweg angeboten, wenn die Kamera hier nicht geht
+  (siehe „Barcode-Scanner").
+
+Die Eingabe wird beim Start bereinigt: Ohne `https://` davor wird `https://`
+angenommen, Benutzername und Passwort in der Adresse werden entfernt, ein
+Schrägstrich am Ende fällt weg. Andere Schemata als `http`/`https` und
+ungültige Adressen werden mit einer Warnung im Protokoll ignoriert. Welche
+Adresse gilt, steht beim Start im Protokoll („Öffentliche Adresse: …").
+
+> Über diese Adresse fehlt der Home-Assistant-Login – davor steht nur noch die
+> Anmeldung des Add-ons. `anmeldung` also nicht auf `aus` stellen (siehe
+> „Sicherheit").
 
 ## Anmeldung
 
@@ -185,6 +209,9 @@ Damit das auch bei einem Stromausfall hält, ist einiges eingebaut:
   **bewusst nicht** und schreibt nichts. Im Protokoll steht, was los ist und wo
   die Sicherungen liegen. Früher wäre in so einem Fall mit leerem Bestand
   weitergelaufen – und die erste Buchung hätte alles überschrieben.
+  Als beschädigt gilt auch gültiges JSON in falscher Form – etwa eine Liste
+  statt eines Objekts oder `"sorten"`, das keine Liste ist. Dasselbe gilt für
+  die Dateien im Archiv.
 - **Tägliche Sicherung** unter `/data/sicherungen/getraenke-JJJJ-MM-TT.json`,
   standardmässig 14 Stück. Geschrieben wird höchstens eine pro Kalendertag.
 - Beim Start steht im Protokoll, wie viele Sorten, Bestände und Buchungen
@@ -215,7 +242,11 @@ nicht das, was man will – für eine Korrektur im laufenden Jahr gibt es
    `/data/sicherungen/` nach `/data/getraenke.json` kopieren
 4. Add-on starten – im Protokoll erscheinen wieder die geladenen Zahlen
 
-Alternativ eine heruntergeladene **Sicherung** über den Import einspielen.
+Ist die Datei erst im laufenden Betrieb kaputtgegangen, geht es auch ohne
+Dateizugriff: eine heruntergeladene **Sicherung** über den Import einspielen.
+Die beschädigte Datei wird dabei unverändert als
+`/data/getraenke.json.defekt-<zeitstempel>` daneben gelegt und nicht
+aufgeräumt – falls sich daraus noch etwas retten lässt.
 
 ## Daten aus der Einsatzstatistik übernehmen
 
@@ -226,6 +257,12 @@ Neustarts und Updates. Die bestehenden Daten holst du so herüber:
 2. Im Add-on oben rechts auf **Import** klicken und diese Datei auswählen
 3. Bestätigen – der bisherige Stand wird vorher automatisch als
    `/data/getraenke.json.backup-<zeitstempel>` gesichert
+
+Vor dem Import wird jeder Eintrag geprüft: Ids, Namen, Datumsangaben, Mengen,
+Preise, Buchungsarten. Passt etwas nicht, wird **nichts** übernommen, und die
+Meldung nennt Liste, Position und Feld – etwa „Ungültige Datei:
+buchungen[3].datum fehlt". Die Position zählt ab 0, `[3]` ist also der vierte
+Eintrag der Liste.
 
 > Sicherungen aus der Automaten-Zeit lassen sich weiterhin importieren. Die
 > Automaten-Felder werden dabei automatisch entfernt; Flaschen, die dort noch
@@ -268,11 +305,26 @@ Wichtig dabei:
 
 ### Fallback ohne Tunnel
 
-Bleibt die Kamera im Ingress-Fenster blockiert, das Add-on im lokalen Netz über
-den optionalen Port direkt öffnen (`http://<home-assistant>:8099`) – dafür in
-den Add-on-Einstellungen unter **Netzwerk** den Port 8099 freigeben. Über `http`
-gibt es allerdings ebenfalls keine Kamera; das hilft nur, wenn der Port per
-eigenem Reverse Proxy mit `https` bedient wird.
+Den optionalen Port 8099 freizugeben (Add-on-Einstellungen → **Netzwerk**) hilft
+der Kamera allein nicht: `http://<home-assistant>:8099` ist genauso wenig ein
+sicherer Kontext. Es braucht `https` davor, etwa einen eigenen Reverse Proxy
+auf den Port. Diese Adresse dann als `oeffentliche_url` eintragen – die App
+verlinkt sie an den passenden Stellen.
+
+### Was der Scannen-Tab anzeigt
+
+- **Seite über `http` geöffnet:** Hinweis, dass die Kamera nur über `https`
+  geht. Ausweg: der Code von Hand, oder unter **Handy koppeln** ein Handy als
+  Scanner, das die App über `https` geöffnet hat.
+- **Browser ohne `BarcodeDetector`** (Safari/iPhone): Hinweis auf manuelle
+  Eingabe und **Handy koppeln** mit einem Android-Handy.
+- **Kamera startet nicht:** der konkrete Grund – Zugriff abgelehnt (vom Browser
+  oder durch die Einbettung im Home-Assistant-Fenster), keine Kamera gefunden
+  oder Kamera belegt.
+- Ist `oeffentliche_url` gesetzt, führt sie per `https` auf eine **andere**
+  Adresse als die gerade geöffnete, und geht die Kamera hier nicht (kein `https`
+  oder Start gescheitert), steht darunter: „Kamera blockiert? Über die
+  öffentliche Adresse geht es: …" mit Link.
 
 Unabhängig davon funktioniert im Scannen-Tab immer die **manuelle Eingabe** des
 Barcodes.
@@ -418,7 +470,9 @@ ohnehin Home-Assistant-Administrator.
 | Symptom | Ursache / Lösung |
 | --- | --- |
 | Seite bleibt leer | Add-on-Log prüfen (**Protokoll**-Tab); startet der Node-Prozess? |
-| „Kamera nicht verfügbar" | Kein https bzw. Browser ohne `BarcodeDetector` – siehe oben. Mit Cloudflare Tunnel: über die Tunnel-Domain aufrufen, nicht über die lokale `http`-Adresse |
+| „Die Kamera gibt es nur über eine sichere Verbindung" | Seite ist über `http` geöffnet – siehe „Barcode-Scanner". Mit Cloudflare Tunnel: über die Tunnel-Domain aufrufen, nicht über die lokale `http`-Adresse |
+| „Zugriff auf die Kamera abgelehnt" | Kamera-Freigabe in den Website-Einstellungen des Browsers prüfen; im Ingress-Fenster ggf. über `oeffentliche_url` in einem eigenen Tab öffnen |
+| Import meldet „Ungültige Datei: …[n].feld …" | Eintrag Nummer n+1 der genannten Liste ist unvollständig oder hat den falschen Typ; es wurde nichts übernommen |
 | Import meldet „kein gültiges JSON" | Es wurde eine andere Datei als `getraenke.json` gewählt |
 | Daten nach Update weg | Nur wenn das Add-on **deinstalliert** wurde – dabei wird `/data` gelöscht. Vorher immer **Sichern** |
 | Add-on startet nicht, Protokoll meldet „Datenbestand ist beschädigt" | Absicht – so bleibt die Datei reparierbar. Siehe „Kaputte Datei wiederherstellen" |

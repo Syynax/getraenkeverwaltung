@@ -15,6 +15,12 @@ export APP_UNTERTITEL="$(bashio::config 'untertitel')"
 export LOG_LEVEL="$(bashio::config 'log_level')"
 export OPTIONS_FILE=/data/options.json
 
+# Optional: Ohne Wert liefert bashio::config den Text "null" – dann gar nicht
+# erst setzen. Der Server prüft und normalisiert die Adresse selbst.
+if bashio::config.has_value 'oeffentliche_url'; then
+    export APP_PUBLIC_URL="$(bashio::config 'oeffentliche_url')"
+fi
+
 if bashio::supervisor.ping > /dev/null 2>&1; then
     export TZ="$(bashio::info.timezone)"
 fi

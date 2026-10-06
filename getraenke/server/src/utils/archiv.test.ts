@@ -14,7 +14,7 @@ import {
   archivOrdner,
   jahrVon,
 } from './archiv';
-import { loadJsonFile } from './fileStore';
+import { loadJsonFile, DatenDefektError } from './fileStore';
 
 const buchung = (id: number, jahr: number, teil: Partial<Buchung> = {}): Buchung => ({
   id,
@@ -218,4 +218,49 @@ test('Die höchste Id gewinnt, egal ob sie im Archiv oder laufend liegt', async 
 test('Ohne jede Buchung ist die höchste Id 0', async () => {
   const datei = await mitBuchungen([]);
   assert.equal(await hoechsteBuchungsId(datei, []), 0);
+});
+
+// --- Defekte Dateien ---
+
+test('Eine Archivdatei, die keine Liste ist, gilt als Defekt statt still zu fehlen', async () => {
+  const datei = await mitBuchungen([buchung(1, 2024), buchung(2, 2026)]);
+  await archiviereAbgeschlosseneJahre(datei, 2026);
+  const archivDatei = path.join(archivOrdner(datei), 'buchungen-2024.json');
+  await fs.writeFile(archivDatei, '{"buchungen":[]}', 'utf-8');
+
+  await assert.rejects(() => ladeArchivBuchungen(datei), DatenDefektError);
+  await assert.rejects(() => ladeAlleBuchungen(datei, []), DatenDefektError);
+});
+
+test('Archivieren schreibt nie über eine defekte Archivdatei', async () => {
+  const datei = await mitBuchungen([buchung(1, 2024), buchung(2, 2026)]);
+  await fs.mkdir(archivOrdner(datei), { recursive: true });
+  const archivDatei = path.join(archivOrdner(datei), 'buchungen-2024.json');
+  await fs.writeFile(archivDatei, '"kaputt"', 'utf-8');
+
+  await assert.rejects(() => archiviereAbgeschlosseneJahre(datei, 2026), DatenDefektError);
+  assert.equal(await fs.readFile(archivDatei, 'utf-8'), '"kaputt"');
+  // Die laufende Datei wurde nicht gekürzt – die Buchung von 2024 ist noch da.
+  assert.deepEqual((await laufende(datei)).map(b => b.id), [1, 2]);
+});
+
+test('Archivieren lässt eine Datendatei in falscher Form unangetastet', async () => {
+  const datei = await mitBuchungen([]);
+  await fs.writeFile(datei, '[{"id":1}]', 'utf-8');
+  await assert.rejects(() => archiviereAbgeschlosseneJahre(datei, 2026), DatenDefektError);
+  assert.equal(await fs.readFile(datei, 'utf-8'), '[{"id":1}]');
+});
+
+test('Archiv leeren legt eine defekte Archivdatei zur Seite, statt sie zu löschen', async () => {
+  const datei = await mitBuchungen([buchung(1, 2024), buchung(2, 2025)]);
+  await archiviereAbgeschlosseneJahre(datei, 2026);
+  const archivDatei = path.join(archivOrdner(datei), 'buchungen-2024.json');
+  await fs.writeFile(archivDatei, '{ kaputt', 'utf-8');
+
+  assert.equal(await leereArchiv(datei), 2);
+  assert.deepEqual(await ladeArchivBuchungen(datei), []);
+
+  const reste = (await fs.readdir(archivOrdner(datei))).filter(n => n.includes('.defekt-'));
+  assert.equal(reste.length, 1);
+  assert.equal(await fs.readFile(path.join(archivOrdner(datei), reste[0]), 'utf-8'), '{ kaputt');
 });

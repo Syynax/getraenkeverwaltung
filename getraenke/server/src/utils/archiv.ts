@@ -1,7 +1,8 @@
 import fs from 'fs/promises';
 import path from 'path';
-import type { Buchung, GetraenkeData } from '../types/getraenke';
-import { withFileLock, loadJsonFile, saveJsonFile } from './fileStore';
+import type { Buchung } from '../types/getraenke';
+import { withFileLock, loadJsonFile, saveJsonFile, DatenDefektError, legeDefekteDateiBeiseite } from './fileStore';
+import { ladeDatenbestand } from './datenbestand';
 
 /**
  * Buchungsarchiv.
@@ -30,6 +31,19 @@ export function archivOrdner(datenDatei: string): string {
 const archivDatei = (datenDatei: string, jahr: number): string =>
   path.join(archivOrdner(datenDatei), `${PRAEFIX}${jahr}.json`);
 
+/**
+ * Eine Archivdatei lesen. Sie muss eine Liste sein – alles andere ist ein
+ * Defekt und wird nicht still übergangen: Sonst fehlte das Jahr in jeder
+ * Auswertung, und das nächste Archivieren schriebe über die Datei.
+ */
+async function ladeArchivDatei(datei: string): Promise<Buchung[]> {
+  const buchungen = await loadJsonFile<unknown>(datei, []);
+  if (!Array.isArray(buchungen)) {
+    throw new DatenDefektError(datei, new Error('Die Archivdatei enthält keine Liste'));
+  }
+  return buchungen as Buchung[];
+}
+
 /** Jahr einer Buchung, oder null wenn das Datum unbrauchbar ist. */
 export function jahrVon(buchung: Buchung): number | null {
   const jahr = Number(String(buchung.datum ?? '').slice(0, 4));
@@ -48,7 +62,8 @@ export async function archiviereAbgeschlosseneJahre(
   aktuellesJahr: number,
 ): Promise<{ jahre: number[]; verschoben: number }> {
   return withFileLock(datenDatei, async () => {
-    const daten = await loadJsonFile<GetraenkeData | null>(datenDatei, null);
+    // Mit Formprüfung: Eine defekte Datei wird hier nicht angefasst.
+    const daten = await ladeDatenbestand(datenDatei);
     if (!daten || !Array.isArray(daten.buchungen)) return { jahre: [], verschoben: 0 };
 
     const nachJahr = new Map<number, Buchung[]>();
@@ -72,7 +87,7 @@ export async function archiviereAbgeschlosseneJahre(
     let verschoben = 0;
     for (const [jahr, buchungen] of [...nachJahr.entries()].sort(([a], [b]) => a - b)) {
       const ziel = archivDatei(datenDatei, jahr);
-      const vorhanden = await loadJsonFile<Buchung[]>(ziel, []);
+      const vorhanden = await ladeArchivDatei(ziel);
 
       // Nach Id zusammenführen: Ein abgebrochener Lauf darf beim nächsten Start
       // keine Dubletten erzeugen.
@@ -107,8 +122,7 @@ export async function ladeArchivBuchungen(datenDatei: string): Promise<Buchung[]
   for (const name of dateien) {
     // loadJsonFile hält den geparsten Stand vor – wiederholte Aufrufe von
     // Statistik und Kassenbericht kosten deshalb nur je einen stat-Aufruf.
-    const buchungen = await loadJsonFile<Buchung[]>(path.join(ordner, name), []);
-    if (Array.isArray(buchungen)) alle.push(...buchungen);
+    alle.push(...(await ladeArchivDatei(path.join(ordner, name))));
   }
 
   return alle.sort((a, b) => a.id - b.id);
@@ -141,8 +155,26 @@ export async function leereArchiv(datenDatei: string): Promise<number> {
 
   let geloescht = 0;
   for (const name of dateien) {
+    const datei = path.join(ordner, name);
     try {
-      await fs.unlink(path.join(ordner, name));
+      // Eine defekte Archivdatei wird nicht einfach gelöscht, sondern zur Seite
+      // gelegt – womöglich steckt darin, was sonst nirgends mehr steht.
+      await ladeArchivDatei(datei);
+    } catch (err) {
+      if (err instanceof DatenDefektError) {
+        try {
+          const beiseite = await legeDefekteDateiBeiseite(datei);
+          console.warn(`⚠️  Defekte Archivdatei zur Seite gelegt: ${beiseite}`);
+        } catch (kopierFehler) {
+          // Ohne Kopie bleibt die Datei liegen – lieber ein Fehler beim Lesen
+          // als ein Verlust.
+          console.error(`Defekte Archivdatei ${datei} konnte nicht gesichert werden:`, kopierFehler);
+          continue;
+        }
+      }
+    }
+    try {
+      await fs.unlink(datei);
       geloescht++;
     } catch {
       /* schon weg – dann ist das Ziel ohnehin erreicht */

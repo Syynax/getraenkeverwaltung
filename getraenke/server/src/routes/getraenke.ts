@@ -2,7 +2,9 @@ import { Router, Request, Response, NextFunction } from 'express';
 import { body, param, query, validationResult } from 'express-validator';
 import type { GetraenkeData, Sorte, Bestand, Buchung, BesonderesEvent, EventPosition, Oberkategorie } from '../types/getraenke';
 import { KATEGORIEN, BUCHUNGS_TYPEN_NEU, BUCHUNGS_STANDORTE_NEU, EVENT_STATI, EVENT_POSITION_TYPEN } from '../constants/getraenke';
-import { withFileLock, loadJsonFile, saveJsonFile } from '../utils/fileStore';
+import { withFileLock, saveJsonFile } from '../utils/fileStore';
+import { ladeDaten } from '../utils/datenbestand';
+import { asyncHandler } from '../utils/asyncHandler';
 import { erzeugeBremse, sperrText } from '../utils/bremse';
 import { ladeAlleBuchungen, ladeArchivBuchungen, findeImArchiv, hoechsteBuchungsId, jahrVon } from '../utils/archiv';
 import type { AuthRequest } from '../auth';
@@ -39,16 +41,13 @@ const handleValidation = (req: Request, res: Response, next: NextFunction) => {
 
 // --- Data helpers ---
 
+/**
+ * Lädt den Bestand mit allen Listen. Eine Datei in falscher Form (etwa eine
+ * Liste statt eines Objekts) wirft `DatenDefektError`, statt als leerer Bestand
+ * durchzugehen – sonst überschriebe die nächste Buchung sie.
+ */
 async function loadData(): Promise<GetraenkeData> {
-  const data = await loadJsonFile<Partial<GetraenkeData>>(DATA_PATH, {});
-  return {
-    sorten: data.sorten || [],
-    bestand: data.bestand || [],
-    buchungen: data.buchungen || [],
-    events: data.events || [],
-    // Datenbestände von vor 1.6.0 kennen noch keine Oberkategorien.
-    oberkategorien: data.oberkategorien || [],
-  };
+  return ladeDaten(DATA_PATH);
 }
 
 /** Lagerstand einer Sorte in Flaschen – als Nachschlagefunktion für die Domäne. */
@@ -298,7 +297,7 @@ const oberkategorieValidation = [
 ];
 
 // GET /oberkategorien - mit Bestand und Sortenzahl
-router.get('/oberkategorien', async (_req: Request, res: Response) => {
+router.get('/oberkategorien', asyncHandler(async (_req: Request, res: Response) => {
   try {
     const data = await loadData();
     const lager = lagerNachschlag(data);
@@ -316,10 +315,10 @@ router.get('/oberkategorien', async (_req: Request, res: Response) => {
     console.error('Fehler beim Laden der Oberkategorien:', err);
     res.status(500).json({ error: 'Serverfehler beim Laden der Oberkategorien' });
   }
-});
+}));
 
 // POST /oberkategorien - neue Gruppe anlegen
-router.post('/oberkategorien', [...oberkategorieValidation, handleValidation], async (req: Request, res: Response) => {
+router.post('/oberkategorien', [...oberkategorieValidation, handleValidation], asyncHandler(async (req: Request, res: Response) => {
   try {
     const neu = await withFileLock(DATA_PATH, async () => {
       const data = await loadData();
@@ -351,10 +350,10 @@ router.post('/oberkategorien', [...oberkategorieValidation, handleValidation], a
     console.error('Fehler beim Anlegen der Oberkategorie:', err);
     res.status(500).json({ error: 'Serverfehler beim Anlegen der Oberkategorie' });
   }
-});
+}));
 
 // PUT /oberkategorien/:id - Gruppe bearbeiten
-router.put('/oberkategorien/:id', [param('id').isInt(), ...oberkategorieValidation, handleValidation], async (req: Request, res: Response) => {
+router.put('/oberkategorien/:id', [param('id').isInt(), ...oberkategorieValidation, handleValidation], asyncHandler(async (req: Request, res: Response) => {
   try {
     const geaendert = await withFileLock(DATA_PATH, async () => {
       const data = await loadData();
@@ -383,14 +382,14 @@ router.put('/oberkategorien/:id', [param('id').isInt(), ...oberkategorieValidati
     console.error('Fehler beim Bearbeiten der Oberkategorie:', err);
     res.status(500).json({ error: 'Serverfehler beim Bearbeiten der Oberkategorie' });
   }
-});
+}));
 
 /**
  * DELETE /oberkategorien/:id
  * Deaktiviert die Gruppe und löst die Zuordnung der Sorten. Die Sorten selbst
  * bleiben mit ihrem Bestand bestehen – entfernt wird nur die Klammer.
  */
-router.delete('/oberkategorien/:id', [param('id').isInt(), handleValidation], async (req: Request, res: Response) => {
+router.delete('/oberkategorien/:id', [param('id').isInt(), handleValidation], asyncHandler(async (req: Request, res: Response) => {
   try {
     const ergebnis = await withFileLock(DATA_PATH, async () => {
       const data = await loadData();
@@ -421,14 +420,14 @@ router.delete('/oberkategorien/:id', [param('id').isInt(), handleValidation], as
     console.error('Fehler beim Löschen der Oberkategorie:', err);
     res.status(500).json({ error: 'Serverfehler beim Löschen der Oberkategorie' });
   }
-});
+}));
 
 // ===========================
 // SORTEN
 // ===========================
 
 // GET /sorten - Alle aktiven Sorten
-router.get('/sorten', async (_req: Request, res: Response) => {
+router.get('/sorten', asyncHandler(async (_req: Request, res: Response) => {
   try {
     const data = await loadData();
     const aktive = data.sorten.filter(s => s.aktiv);
@@ -437,10 +436,10 @@ router.get('/sorten', async (_req: Request, res: Response) => {
     console.error('Fehler beim Laden der Sorten:', err);
     res.status(500).json({ error: 'Serverfehler beim Laden der Sorten' });
   }
-});
+}));
 
 // POST /sorten - Neue Sorte anlegen
-router.post('/sorten', [...sorteValidation, handleValidation], async (req: Request, res: Response) => {
+router.post('/sorten', [...sorteValidation, handleValidation], asyncHandler(async (req: Request, res: Response) => {
   try {
     const neueSorte = await withFileLock(DATA_PATH, async () => {
       const data = await loadData();
@@ -475,10 +474,10 @@ router.post('/sorten', [...sorteValidation, handleValidation], async (req: Reque
     console.error('Fehler beim Anlegen der Sorte:', err);
     res.status(500).json({ error: 'Serverfehler beim Anlegen der Sorte' });
   }
-});
+}));
 
 // PUT /sorten/:id - Sorte bearbeiten
-router.put('/sorten/:id', [param('id').isInt(), ...sorteValidation, handleValidation], async (req: Request, res: Response) => {
+router.put('/sorten/:id', [param('id').isInt(), ...sorteValidation, handleValidation], asyncHandler(async (req: Request, res: Response) => {
   try {
     const updated = await withFileLock(DATA_PATH, async () => {
       const data = await loadData();
@@ -520,10 +519,10 @@ router.put('/sorten/:id', [param('id').isInt(), ...sorteValidation, handleValida
     console.error('Fehler beim Bearbeiten der Sorte:', err);
     res.status(500).json({ error: 'Serverfehler beim Bearbeiten der Sorte' });
   }
-});
+}));
 
 // DELETE /sorten/:id - Sorte deaktivieren (soft delete)
-router.delete('/sorten/:id', [param('id').isInt(), handleValidation], async (req: Request, res: Response) => {
+router.delete('/sorten/:id', [param('id').isInt(), handleValidation], asyncHandler(async (req: Request, res: Response) => {
   try {
     await withFileLock(DATA_PATH, async () => {
       const data = await loadData();
@@ -546,7 +545,7 @@ router.delete('/sorten/:id', [param('id').isInt(), handleValidation], async (req
     console.error('Fehler beim Deaktivieren der Sorte:', err);
     res.status(500).json({ error: 'Serverfehler beim Deaktivieren der Sorte' });
   }
-});
+}));
 
 // ===========================
 // PRODUKT-LOOKUP
@@ -570,7 +569,7 @@ router.get('/lookup/:code', [
     .isLength({ min: 4, max: 64 }).withMessage('Ungültiger Barcode')
     .matches(BARCODE_MUSTER).withMessage('Ungültiger Barcode'),
   handleValidation,
-], async (req: Request, res: Response) => {
+], asyncHandler(async (req: Request, res: Response) => {
   const code = req.params.code.trim();
   const leer: LookupAntwort = {
     code,
@@ -600,7 +599,7 @@ router.get('/lookup/:code', [
     console.warn(`Produkt-Lookup für ${code} fehlgeschlagen:`, err instanceof Error ? err.message : err);
     res.json({ ...leer, fehler: 'Produktdatenbank nicht erreichbar.' });
   }
-});
+}));
 
 // ===========================
 // SCAN-KOPPLUNG (Handy scannt, anderes Gerät bucht)
@@ -675,7 +674,7 @@ router.get('/scan-sitzung/:id/warten', [
   sitzungIdValidation,
   query('seit').optional().isInt({ min: 0 }).withMessage('Ungültiger Stand'),
   handleValidation,
-], async (req: Request, res: Response) => {
+], asyncHandler(async (req: Request, res: Response) => {
   try {
     const seit = req.query.seit ? parseInt(req.query.seit as string, 10) : 0;
     res.json(await warteAufScans(req.params.id, seit));
@@ -683,7 +682,7 @@ router.get('/scan-sitzung/:id/warten', [
     console.error('Fehler beim Warten auf Scans:', err);
     res.status(500).json({ error: 'Serverfehler beim Warten auf Scans' });
   }
-});
+}));
 
 // DELETE /scan-sitzung/:id - Kopplung beenden
 router.delete('/scan-sitzung/:id', [sitzungIdValidation, handleValidation], (req: Request, res: Response) => {
@@ -696,7 +695,7 @@ router.delete('/scan-sitzung/:id', [sitzungIdValidation, handleValidation], (req
 // ===========================
 
 // GET /bestand - Gesamtbestand mit Sorteninformationen
-router.get('/bestand', async (_req: Request, res: Response) => {
+router.get('/bestand', asyncHandler(async (_req: Request, res: Response) => {
   try {
     const data = await loadData();
     const aktiveSorten = data.sorten.filter(s => s.aktiv);
@@ -724,14 +723,14 @@ router.get('/bestand', async (_req: Request, res: Response) => {
     console.error('Fehler beim Laden des Bestands:', err);
     res.status(500).json({ error: 'Serverfehler beim Laden des Bestands' });
   }
-});
+}));
 
 // PUT /bestand/:sorteId - Bestand direkt setzen
 router.put('/bestand/:sorteId', [
   param('sorteId').isInt(),
   body('lager').isInt({ min: 0 }).withMessage('Lager muss >= 0 sein'),
   handleValidation,
-], async (req: Request, res: Response) => {
+], asyncHandler(async (req: Request, res: Response) => {
   try {
     const neuerBestand = await withFileLock(DATA_PATH, async () => {
       const data = await loadData();
@@ -767,14 +766,14 @@ router.put('/bestand/:sorteId', [
     console.error('Fehler beim Setzen des Bestands:', err);
     res.status(500).json({ error: 'Serverfehler beim Setzen des Bestands' });
   }
-});
+}));
 
 // ===========================
 // BUCHUNGEN
 // ===========================
 
 // POST /buchen - Buchung durchführen
-router.post('/buchen', [...buchungValidation, handleValidation], async (req: Request, res: Response) => {
+router.post('/buchen', [...buchungValidation, handleValidation], asyncHandler(async (req: Request, res: Response) => {
   try {
     const result = await withFileLock(DATA_PATH, async () => {
       const data = await loadData();
@@ -845,7 +844,7 @@ router.post('/buchen', [...buchungValidation, handleValidation], async (req: Req
     console.error('Fehler beim Buchen:', err);
     res.status(500).json({ error: 'Serverfehler beim Buchen' });
   }
-});
+}));
 
 /**
  * POST /buchungen/:id/stornieren
@@ -853,7 +852,7 @@ router.post('/buchen', [...buchungValidation, handleValidation], async (req: Req
  * Dreht die Bestandswirkung zurück und markiert die Buchung. Gelöscht wird
  * nichts – eine Kassenprüfung soll sehen können, dass hier korrigiert wurde.
  */
-router.post('/buchungen/:id/stornieren', [param('id').isInt(), handleValidation], async (req: Request, res: Response) => {
+router.post('/buchungen/:id/stornieren', [param('id').isInt(), handleValidation], asyncHandler(async (req: Request, res: Response) => {
   try {
     const ergebnis = await withFileLock(DATA_PATH, async () => {
       const data = await loadData();
@@ -923,7 +922,7 @@ router.post('/buchungen/:id/stornieren', [param('id').isInt(), handleValidation]
     console.error('Fehler beim Stornieren:', err);
     res.status(500).json({ error: 'Serverfehler beim Stornieren' });
   }
-});
+}));
 
 /**
  * POST /inventur
@@ -938,7 +937,7 @@ router.post('/inventur', [
   body('zaehlung.*.flaschen').isInt({ min: 0, max: 100000 }).withMessage('Flaschen müssen 0 oder mehr sein'),
   body('notiz').optional({ values: 'null' }).trim().isLength({ max: 500 }),
   handleValidation,
-], async (req: Request, res: Response) => {
+], asyncHandler(async (req: Request, res: Response) => {
   try {
     const ergebnis = await withFileLock(DATA_PATH, async () => {
       const data = await loadData();
@@ -1003,14 +1002,14 @@ router.post('/inventur', [
     console.error('Fehler bei der Inventur:', err);
     res.status(500).json({ error: 'Serverfehler bei der Inventur' });
   }
-});
+}));
 
 // GET /buchungen - Buchungshistorie
 router.get('/buchungen', [
   query('sorteId').optional().isInt(),
   query('limit').optional().isInt({ min: 1, max: 500 }),
   handleValidation,
-], async (req: Request, res: Response) => {
+], asyncHandler(async (req: Request, res: Response) => {
   try {
     const data = await loadData();
     const limit = req.query.limit ? parseInt(req.query.limit as string) : 50;
@@ -1046,10 +1045,10 @@ router.get('/buchungen', [
     console.error('Fehler beim Laden der Buchungen:', err);
     res.status(500).json({ error: 'Serverfehler beim Laden der Buchungen' });
   }
-});
+}));
 
 // GET /einkaufsliste - Sorten unter Warnschwelle
-router.get('/einkaufsliste', async (_req: Request, res: Response) => {
+router.get('/einkaufsliste', asyncHandler(async (_req: Request, res: Response) => {
   try {
     const data = await loadData();
     const aktiveSorten = data.sorten.filter(s => s.aktiv);
@@ -1062,14 +1061,14 @@ router.get('/einkaufsliste', async (_req: Request, res: Response) => {
     console.error('Fehler beim Laden der Einkaufsliste:', err);
     res.status(500).json({ error: 'Serverfehler beim Laden der Einkaufsliste' });
   }
-});
+}));
 
 // ===========================
 // EVENTS
 // ===========================
 
 // GET /events - Besondere Events
-router.get('/events', async (_req: Request, res: Response) => {
+router.get('/events', asyncHandler(async (_req: Request, res: Response) => {
   try {
     const data = await loadData();
     res.json(sortEvents(data.events));
@@ -1077,10 +1076,10 @@ router.get('/events', async (_req: Request, res: Response) => {
     console.error('Fehler beim Laden der Events:', err);
     res.status(500).json({ error: 'Serverfehler beim Laden der Events' });
   }
-});
+}));
 
 // POST /events - Neues Event anlegen
-router.post('/events', [...eventValidation, handleValidation], async (req: Request, res: Response) => {
+router.post('/events', [...eventValidation, handleValidation], asyncHandler(async (req: Request, res: Response) => {
   try {
     const created = await withFileLock(DATA_PATH, async () => {
       const data = await loadData();
@@ -1110,10 +1109,10 @@ router.post('/events', [...eventValidation, handleValidation], async (req: Reque
     console.error('Fehler beim Anlegen des Events:', err);
     res.status(500).json({ error: 'Serverfehler beim Anlegen des Events' });
   }
-});
+}));
 
 // PUT /events/:id - Event bearbeiten
-router.put('/events/:id', [param('id').isInt(), ...eventValidation, handleValidation], async (req: Request, res: Response) => {
+router.put('/events/:id', [param('id').isInt(), ...eventValidation, handleValidation], asyncHandler(async (req: Request, res: Response) => {
   try {
     const updated = await withFileLock(DATA_PATH, async () => {
       const data = await loadData();
@@ -1148,10 +1147,10 @@ router.put('/events/:id', [param('id').isInt(), ...eventValidation, handleValida
     console.error('Fehler beim Bearbeiten des Events:', err);
     res.status(500).json({ error: 'Serverfehler beim Bearbeiten des Events' });
   }
-});
+}));
 
 // DELETE /events/:id - Event löschen
-router.delete('/events/:id', [param('id').isInt(), handleValidation], async (req: Request, res: Response) => {
+router.delete('/events/:id', [param('id').isInt(), handleValidation], asyncHandler(async (req: Request, res: Response) => {
   try {
     await withFileLock(DATA_PATH, async () => {
       const data = await loadData();
@@ -1175,14 +1174,14 @@ router.delete('/events/:id', [param('id').isInt(), handleValidation], async (req
     console.error('Fehler beim Löschen des Events:', err);
     res.status(500).json({ error: 'Serverfehler beim Löschen des Events' });
   }
-});
+}));
 
 // ===========================
 // STATISTIK
 // ===========================
 
 // GET /statistik - Verbrauchsstatistik nach Monat
-router.get('/statistik', async (_req: Request, res: Response) => {
+router.get('/statistik', asyncHandler(async (_req: Request, res: Response) => {
   try {
     const data = await loadData();
 
@@ -1203,14 +1202,14 @@ router.get('/statistik', async (_req: Request, res: Response) => {
     console.error('Fehler beim Laden der Statistik:', err);
     res.status(500).json({ error: 'Serverfehler beim Laden der Statistik' });
   }
-});
+}));
 
 // ===========================
 // KASSENBERICHT
 // ===========================
 
 // GET /kassenbericht - Einnahmen & Ausgaben nach Monat
-router.get('/kassenbericht', async (_req: Request, res: Response) => {
+router.get('/kassenbericht', asyncHandler(async (_req: Request, res: Response) => {
   try {
     const data = await loadData();
 
@@ -1220,6 +1219,6 @@ router.get('/kassenbericht', async (_req: Request, res: Response) => {
     console.error('Fehler beim Laden des Kassenberichts:', err);
     res.status(500).json({ error: 'Serverfehler beim Laden des Kassenberichts' });
   }
-});
+}));
 
 export default router;

@@ -1,5 +1,5 @@
 name: Getränkeverwaltung
-version: "1.8.2"
+version: "1.8.3"
 slug: getraenke
 description: Getränkebestand, Einkauf, Events und Kassenbericht für die Feuerwehr
 url: https://github.com/Syynax/getraenkeverwaltung/tree/main/getraenke
@@ -18,8 +18,9 @@ ports:
   8099/tcp: null
 ports_description:
   8099/tcp: >-
-    Direktzugriff ohne Ingress. Nur nötig, wenn der Barcode-Scanner im
-    Ingress-Frame keine Kamera bekommt (siehe Doku).
+    Direktzugriff ohne Ingress und ohne Home-Assistant-Login – davor steht nur
+    die Anmeldung des Add-ons (Option anmeldung, nicht "aus"). Die Kamera gibt
+    es nur über https, also mit einem Reverse Proxy davor (siehe Doku).
 homeassistant_api: false
 hassio_api: false
 options:
@@ -34,6 +35,7 @@ options:
   automatische_sicherung: true
   sicherungen_behalten: 14
   log_level: info
+  oeffentliche_url: ""
 schema:
   titel: str
   untertitel: str
@@ -53,3 +55,7 @@ schema:
   automatische_sicherung: bool
   sicherungen_behalten: int(1,365)
   log_level: list(trace|debug|info|notice|warning|error|fatal)
+  # Adresse, unter der das Add-on von aussen erreichbar ist, z.B.
+  # https://getraenke.example.de – die App bietet sie als Link an, etwa wenn
+  # die Kamera im Ingress-Fenster blockiert ist. Leer lassen, wenn es keine gibt.
+  oeffentliche_url: str?

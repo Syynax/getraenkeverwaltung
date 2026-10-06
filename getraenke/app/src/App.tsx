@@ -18,6 +18,7 @@ function App() {
   const { toggleTheme, isDark } = useTheme();
   const [titel, setTitel] = useState('Getränkeverwaltung');
   const [untertitel, setUntertitel] = useState('Lagerbestand, Einkauf & Kassenbericht');
+  const [oeffentlicheUrl, setOeffentlicheUrl] = useState('');
   const [notice, setNotice] = useState<Notice>(null);
   const [busy, setBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -33,6 +34,9 @@ function App() {
       .then(config => {
         if (config.titel) setTitel(config.titel);
         setUntertitel(config.untertitel ?? '');
+        // Der Server lässt nur http(s) durch – hier noch einmal, weil es als Link landet.
+        const url = config.oeffentlicheUrl ?? '';
+        setOeffentlicheUrl(/^https?:\/\//i.test(url) ? url : '');
         document.title = config.titel || 'Getränkeverwaltung';
       })
       .catch(() => { /* Beschriftung ist optional – Defaults bleiben stehen. */ });
@@ -145,6 +149,18 @@ function App() {
         </div>
 
         <div className="appBarActions">
+          {oeffentlicheUrl && (
+            <a
+              className="appBarBtn"
+              href={oeffentlicheUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={`In neuem Tab öffnen: ${oeffentlicheUrl}`}
+            >
+              <i className="fas fa-arrow-up-right-from-square" aria-hidden="true"></i>
+              <span className="appBarBtnLabel">Extern öffnen</span>
+            </a>
+          )}
           <button className="appBarBtn" onClick={handleExport} disabled={busy} title="Daten als JSON sichern">
             <i className="fas fa-download" aria-hidden="true"></i>
             <span className="appBarBtnLabel">Sichern</span>
@@ -206,7 +222,7 @@ function App() {
       )}
 
       <main className="appContent">
-        <Getraenke key={reloadKey} />
+        <Getraenke key={reloadKey} oeffentlicheUrl={oeffentlicheUrl} />
       </main>
     </div>
   );

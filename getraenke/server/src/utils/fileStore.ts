@@ -1,4 +1,5 @@
 import fs from 'fs/promises';
+import { constants as fsConstants } from 'fs';
 import path from 'path';
 
 // In-memory mutex per file path — serializes concurrent read-modify-write operations
@@ -50,6 +51,24 @@ export class DatenDefektError extends Error {
     super(`Die Datei ${datei} ist vorhanden, aber nicht lesbar: ${ursache instanceof Error ? ursache.message : ursache}`);
     this.name = 'DatenDefektError';
   }
+}
+
+/** Zeitstempel für Dateinamen – dieselbe Form wie bei den Import-Sicherungen. */
+export const dateiStempel = (): string => new Date().toISOString().replace(/[:.]/g, '-');
+
+/**
+ * Legt eine beschädigte Datei unverändert als `<datei>.defekt-<zeitstempel>`
+ * daneben ab und gibt den neuen Pfad zurück.
+ *
+ * Kopiert statt verschoben: Scheitert der anschliessende Schreibvorgang, bleibt
+ * die defekte Datei an ihrem Platz und das Add-on verweigert weiterhin das
+ * Schreiben – statt mit einem leeren Bestand weiterzumachen.
+ */
+export async function legeDefekteDateiBeiseite(filePath: string): Promise<string> {
+  const ziel = `${filePath}.defekt-${dateiStempel()}`;
+  // COPYFILE_EXCL: eine bereits beiseitegelegte Datei wird nie überschrieben.
+  await fs.copyFile(filePath, ziel, fsConstants.COPYFILE_EXCL);
+  return ziel;
 }
 
 /**

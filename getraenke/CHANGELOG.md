@@ -1,5 +1,57 @@
 # Changelog
 
+## 1.8.3
+
+### Import und Datendatei
+
+- **Ein kaputter Import kann das Add-on nicht mehr abstürzen lassen.** Eine
+  Datei mit `{"sorten":[null]}` beendete bisher den ganzen Server-Prozess
+- **Jeder Eintrag wird vor dem Import geprüft** – Ids, Namen, Datumsangaben,
+  Mengen, Preise, Buchungsarten. Bisher reichte es, dass die Listen Listen
+  waren: Ein einziger leerer Eintrag ging durch, und danach scheiterten
+  Statistik und Kassenbericht bei jedem Aufruf. Jetzt wird nichts übernommen,
+  und die Meldung sagt, wo es hakt: „Ungültige Datei: buchungen[3].datum fehlt"
+- **Gültiges JSON in falscher Form gilt als Defekt.** Eine Liste statt eines
+  Objekts oder `"sorten"`, das keine Liste ist, wurde bisher als leerer Bestand
+  gelesen – und die nächste Buchung hätte die Datei überschrieben. Dasselbe
+  gilt für die Archivdateien
+- **Der Import rettet eine im Betrieb beschädigte Datei.** Bisher scheiterte er
+  ausgerechnet dann, weil er den kaputten Stand sichern wollte. Jetzt wird die
+  Datei unverändert als `getraenke.json.defekt-<zeitstempel>` daneben gelegt,
+  und der Import läuft durch. Eine defekte Archivdatei wird ebenfalls zur Seite
+  gelegt statt gelöscht
+- Kein Fehler in einer Anfrage reisst mehr den Prozess mit; kaputtes JSON in
+  einer Anfrage wird mit 400 beantwortet statt mit 500
+
+### Scanner
+
+- **Die Kamera lässt sich wirklich stoppen.** Bisher lief die Erkennung nach
+  „Stoppen" oder beim Verlassen der Ansicht unter Umständen weiter, ein
+  zweiter Klick auf „Kamera starten" startete eine zweite – und ein stehen
+  gebliebenes letztes Bild konnte denselben Code erneut auslösen
+- **Ehrliche Hinweise:** Über `http` heisst es jetzt, dass die Kamera nur über
+  `https` geht, statt pauschal auf den Browser zu zeigen. Scheitert der
+  Kamerastart, steht der Grund da: abgelehnt, keine Kamera, belegt
+
+### Öffentliche Adresse
+
+- **Neue Option `oeffentliche_url`** für die Adresse, unter der das Add-on von
+  aussen erreichbar ist (etwa `https://getraenke.example.de` über einen
+  Reverse Proxy). In der Kopfleiste erscheint dann **Extern öffnen**
+- Geht die Kamera hier nicht, bietet der Scannen-Tab die Adresse als Ausweg an –
+  aber nur, wenn sie per `https` woanders hinführt
+- Die Eingabe wird bereinigt: `https://` wird ergänzt, Zugangsdaten in der
+  Adresse fliegen raus, Unbrauchbares wird mit Warnung ignoriert
+- Die Beschreibung von Port 8099 stimmt wieder: Direktzugriff ohne
+  Home-Assistant-Login, Kamera nur mit `https` davor
+
+### Unterbau
+
+- **169 Tests** statt 131: neu abgedeckt sind die Importprüfung, die
+  Formprüfung der Datendatei und des Archivs, das Beiseitelegen defekter
+  Dateien, das Fehlernetz unter den Routen und die Bereinigung der
+  öffentlichen Adresse
+
 ## 1.8.2
 
 Zweiter Teil des Umbaus – an der Bedienung ändert sich weiterhin nichts.

@@ -39,6 +39,8 @@ interface ScanTabProps {
   onVerwerfen: (code: string) => void;
   /** Öffnet das Sorten-Formular, vorbelegt aus dem Produkt-Lookup. */
   onNeueSorte: (offen: OffenerCode) => void;
+  /** Öffentliche Adresse aus den Add-on-Optionen, leer wenn nicht gesetzt. */
+  oeffentlicheUrl: string;
 }
 
 /**
@@ -88,6 +90,42 @@ interface BarcodeDetectorCtor { new (options?: { formats?: string[] }): BarcodeD
 const getDetectorCtor = (): BarcodeDetectorCtor | undefined =>
   (window as unknown as { BarcodeDetector?: BarcodeDetectorCtor }).BarcodeDetector;
 
+/** Verständlicher Grund, warum die Kamera nicht startet. */
+const kameraFehlerText = (err: unknown): string => {
+  const name = err instanceof DOMException || err instanceof Error ? err.name : '';
+  switch (name) {
+    case 'NotAllowedError':
+    case 'SecurityError':
+      return 'Zugriff auf die Kamera abgelehnt – vom Browser oder, im Home-Assistant-Fenster, durch die '
+        + 'Einbettung. Die Kamera-Freigabe in den Website-Einstellungen des Browsers prüfen.';
+    case 'NotFoundError':
+    case 'OverconstrainedError':
+      return 'Keine Kamera gefunden.';
+    case 'NotReadableError':
+    case 'AbortError':
+      return 'Die Kamera lässt sich nicht öffnen – wird sie gerade von einer anderen App oder einem anderen Tab benutzt?';
+    default:
+      return 'Kamera nicht verfügbar.';
+  }
+};
+
+/**
+ * Die öffentliche Adresse, sofern sie dort weiterhilft, wo die Kamera hier
+ * scheitert: Sie muss selbst einen sicheren Kontext bieten (https, oder
+ * localhost) und woanders hinführen als die gerade geöffnete Seite.
+ */
+const kameraTaugleAdresse = (url: string): string | null => {
+  if (!url) return null;
+  try {
+    const ziel = new URL(url);
+    if (ziel.protocol !== 'https:' && ziel.hostname !== 'localhost') return null;
+    if (ziel.origin === window.location.origin) return null;
+    return url;
+  } catch {
+    return null;
+  }
+};
+
 export const ScanTab: React.FC<ScanTabProps> = ({
   sorten,
   feedback,
@@ -97,12 +135,27 @@ export const ScanTab: React.FC<ScanTabProps> = ({
   onAssign,
   onVerwerfen,
   onNeueSorte,
+  oeffentlicheUrl,
 }) => {
+  // Ohne sicheren Kontext (https oder localhost) gibt der Browser weder Kamera
+  // noch BarcodeDetector heraus – das ist dann keine Frage des Browsers.
+  const sichererKontext = window.isSecureContext;
   const supported = typeof getDetectorCtor() === 'function';
+  const alternativeAdresse = kameraTaugleAdresse(oeffentlicheUrl);
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number | undefined>(undefined);
   const lastRef = useRef<{ code: string; t: number }>({ code: '', t: 0 });
+  /**
+   * Laufnummer des Kamera-Loops. Jeder Start bekommt eine eigene, `stop()`
+   * zählt weiter. Ein Loop, der nach einem `await` eine fremde Nummer sieht,
+   * ist überholt und hört auf – sonst liefe er nach dem Stoppen weiter, ein
+   * zweiter Start stapelte einen zweiten Loop darauf, und ein letztes Bild im
+   * Video löste denselben Code wieder und wieder aus.
+   */
+  const laufRef = useRef(0);
+  const startetRef = useRef(false);
+  const [startet, setStartet] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [camError, setCamError] = useState<string | null>(null);
   const [manualCode, setManualCode] = useState('');
@@ -122,10 +175,20 @@ export const ScanTab: React.FC<ScanTabProps> = ({
   const [koppelFehler, setKoppelFehler] = useState<string | null>(null);
 
   const stop = () => {
+    // Laufenden Loop und einen noch wartenden Start gleichermassen entwerten.
+    laufRef.current++;
+    startetRef.current = false;
     if (rafRef.current !== undefined) cancelAnimationFrame(rafRef.current);
     rafRef.current = undefined;
     streamRef.current?.getTracks().forEach(t => t.stop());
     streamRef.current = null;
+    // Ohne Quelle hält das Video kein letztes Bild mehr fest.
+    const video = videoRef.current;
+    if (video) {
+      video.pause();
+      video.srcObject = null;
+    }
+    setStartet(false);
     setScanning(false);
   };
 
@@ -222,23 +285,53 @@ export const ScanTab: React.FC<ScanTabProps> = ({
   useEffect(() => { verarbeiteRef.current = verarbeiteCode; });
 
   const start = async () => {
+    // Läuft schon oder wartet noch auf die Freigabe: kein zweiter Loop.
+    if (startetRef.current || streamRef.current) return;
     const Ctor = getDetectorCtor();
     if (!Ctor) return;
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCamError('Dieser Browser bietet hier keinen Kamerazugriff.');
+      return;
+    }
+
+    startetRef.current = true;
+    const lauf = ++laufRef.current;
+    const ueberholt = () => lauf !== laufRef.current;
+    setStartet(true);
     setCamError(null);
+
+    let stream: MediaStream | null = null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      if (ueberholt()) {
+        // Während der Freigabe-Abfrage gestoppt oder die Ansicht verlassen.
+        stream.getTracks().forEach(t => t.stop());
+        return;
       }
+      streamRef.current = stream;
+
+      const video = videoRef.current;
+      if (!video) {
+        stop();
+        return;
+      }
+      video.srcObject = stream;
+      await video.play();
+      if (ueberholt()) return; // stop() hat bereits aufgeräumt
+
+      startetRef.current = false;
+      setStartet(false);
       setScanning(true);
+
       const detector = new Ctor({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'qr_code'] });
       const tick = async () => {
-        const video = videoRef.current;
-        if (video && video.readyState >= 2) {
+        if (ueberholt()) return;
+        const aktuell = videoRef.current;
+        if (aktuell && aktuell.srcObject && aktuell.readyState >= 2) {
           try {
-            const codes = await detector.detect(video);
+            const codes = await detector.detect(aktuell);
+            // Während detect() gestoppt: Ergebnis verwerfen, nicht mehr buchen.
+            if (ueberholt()) return;
             const value = codes[0]?.rawValue?.trim();
             if (value) {
               const now = Date.now();
@@ -250,12 +343,18 @@ export const ScanTab: React.FC<ScanTabProps> = ({
             }
           } catch { /* einzelne Frames ignorieren */ }
         }
+        if (ueberholt()) return;
         rafRef.current = requestAnimationFrame(tick);
       };
       rafRef.current = requestAnimationFrame(tick);
-    } catch {
-      setCamError('Kamera nicht verfügbar oder Zugriff abgelehnt.');
+    } catch (err) {
+      if (ueberholt()) {
+        // Abgebrochener Start (z. B. play() durch stop() unterbrochen) – kein Fehler.
+        stream?.getTracks().forEach(t => t.stop());
+        return;
+      }
       stop();
+      setCamError(kameraFehlerText(err));
     }
   };
 
@@ -478,15 +577,33 @@ export const ScanTab: React.FC<ScanTabProps> = ({
       )}
 
       {/* Kamera-Scanner */}
-      {scannerSichtbar && (supported ? (
+      {scannerSichtbar && (!sichererKontext ? (
+        <div className={styles.scanHintError}>
+          Die Kamera gibt es nur über eine sichere Verbindung (<strong>https</strong>) – diese Seite ist
+          über http geöffnet, da gibt der Browser sie nicht frei.{' '}
+          {modus === 'senden' ? (
+            <>Bitte den Code unten manuell eingeben oder die App am Handy über eine https-Adresse öffnen.</>
+          ) : (
+            <>
+              Bitte den Code unten manuell eingeben – oder unter <strong>Handy koppeln</strong> ein Handy als
+              Scanner verwenden, das die App über https geöffnet hat.
+            </>
+          )}
+        </div>
+      ) : supported ? (
         <div className={styles.scanCamWrap}>
           <video ref={videoRef} className={styles.scanVideo} muted playsInline />
           {!scanning && <div className={styles.scanOverlay}><i className="fas fa-camera"></i> Kamera aus</div>}
           {scanning && <div className={styles.scanReticle} />}
           <div className={styles.scanCamActions}>
-            {!scanning
-              ? <button className={styles.btnPrimary} onClick={start}><i className="fas fa-camera"></i> Kamera starten</button>
-              : <button className={styles.btnSecondary} onClick={stop}><i className="fas fa-stop"></i> Stoppen</button>}
+            {scanning ? (
+              <button className={styles.btnSecondary} onClick={stop}><i className="fas fa-stop"></i> Stoppen</button>
+            ) : startet ? (
+              // Wartet auf die Freigabe – abbrechen geht, ein zweiter Start nicht.
+              <button className={styles.btnSecondary} onClick={stop}><i className="fas fa-spinner fa-spin"></i> Kamera startet… abbrechen</button>
+            ) : (
+              <button className={styles.btnPrimary} onClick={start}><i className="fas fa-camera"></i> Kamera starten</button>
+            )}
           </div>
           {camError && <div className={styles.scanHintError}>{camError}</div>}
         </div>
@@ -497,6 +614,15 @@ export const ScanTab: React.FC<ScanTabProps> = ({
           Scanner verwenden.
         </div>
       ))}
+
+      {/* Ausweg über die öffentliche Adresse – nur wenn sie dort wirklich hilft. */}
+      {scannerSichtbar && alternativeAdresse && (!sichererKontext || camError) && (
+        <div className={`${styles.scanHintError} ${styles.scanOeffentlich}`}>
+          <i className="fas fa-arrow-up-right-from-square" style={{ marginRight: '0.5rem' }}></i>
+          Kamera blockiert? Über die öffentliche Adresse geht es:{' '}
+          <a href={alternativeAdresse} target="_blank" rel="noopener noreferrer">{alternativeAdresse}</a>
+        </div>
+      )}
 
       {/* Manuelle Eingabe */}
       {scannerSichtbar && (

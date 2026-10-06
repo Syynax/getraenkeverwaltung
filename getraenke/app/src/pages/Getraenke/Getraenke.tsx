@@ -39,7 +39,12 @@ ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend)
 
 // Konstanten und reine Hilfsfunktionen liegen in hilfen.ts – siehe Import oben.
 
-export const Getraenke: React.FC = () => {
+interface GetraenkeProps {
+  /** Öffentliche Adresse aus den Add-on-Optionen – der Scan-Tab bietet sie an, wenn die Kamera hier nicht geht. */
+  oeffentlicheUrl?: string;
+}
+
+export const Getraenke: React.FC<GetraenkeProps> = ({ oeffentlicheUrl = '' }) => {
   const {
     sorten,
     bestand,
@@ -985,6 +990,7 @@ export const Getraenke: React.FC = () => {
           onAssign={handleAssignBarcode}
           onVerwerfen={verwirfOffenen}
           onNeueSorte={openSorteAusScan}
+          oeffentlicheUrl={oeffentlicheUrl}
         />
       )}
 
