@@ -1,32 +1,66 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
-type Theme = 'light' | 'dark';
+/** Was eingestellt ist: dem System folgen oder fest hell/dunkel. */
+export type DesignModus = 'system' | 'light' | 'dark';
+/** Was gerade gilt. */
+export type Theme = 'light' | 'dark';
 
-interface UseThemeReturn {
+export interface ThemeSteuerung {
+  modus: DesignModus;
   theme: Theme;
-  toggleTheme: () => void;
-  isDark: boolean;
+  setModus: (modus: DesignModus) => void;
 }
 
-export const useTheme = (): UseThemeReturn => {
-  const [theme, setTheme] = useState<Theme>(() => {
-    const stored = localStorage.getItem('theme');
-    if (stored === 'light' || stored === 'dark') return stored;
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-  });
+/**
+ * Nur eine ausdrückliche Wahl wird gespeichert. Eigener Schlüssel statt des
+ * alten `theme`: Den hat 1.8 bei jedem Start geschrieben, auch ohne Wahl –
+ * damit wäre jeder auf ewig auf seinem damaligen Systemstand festgenagelt.
+ */
+const SCHLUESSEL = 'getraenke.design';
+const ABFRAGE = '(prefers-color-scheme: dark)';
 
+const ladeModus = (): DesignModus => {
+  try {
+    const wert = localStorage.getItem(SCHLUESSEL);
+    if (wert === 'light' || wert === 'dark') return wert;
+  } catch {
+    /* gesperrter Speicher – dann eben System */
+  }
+  return 'system';
+};
+
+const systemTheme = (): Theme =>
+  typeof window.matchMedia === 'function' && window.matchMedia(ABFRAGE).matches ? 'dark' : 'light';
+
+export const useTheme = (): ThemeSteuerung => {
+  const [modus, setModusState] = useState<DesignModus>(ladeModus);
+  const [system, setSystem] = useState<Theme>(systemTheme);
+  const theme: Theme = modus === 'system' ? system : modus;
+
+  // Bewusst schon beim Rendern: Die Diagrammfarben werden im selben Durchlauf
+  // aus den CSS-Variablen gelesen und müssen das neue Design schon sehen.
+  if (document.documentElement.dataset.theme !== theme) {
+    document.documentElement.dataset.theme = theme;
+  }
+
+  // Dem System live folgen – wirkt nur, solange „System" gewählt ist.
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('theme', theme);
-  }, [theme]);
-
-  const toggleTheme = useCallback(() => {
-    setTheme(prev => prev === 'light' ? 'dark' : 'light');
+    if (typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia(ABFRAGE);
+    const wechsel = (e: MediaQueryListEvent) => setSystem(e.matches ? 'dark' : 'light');
+    mq.addEventListener('change', wechsel);
+    return () => mq.removeEventListener('change', wechsel);
   }, []);
 
-  return {
-    theme,
-    toggleTheme,
-    isDark: theme === 'dark',
-  };
+  const setModus = useCallback((neu: DesignModus) => {
+    try {
+      if (neu === 'system') localStorage.removeItem(SCHLUESSEL);
+      else localStorage.setItem(SCHLUESSEL, neu);
+    } catch {
+      /* gilt dann nur bis zum Neuladen */
+    }
+    setModusState(neu);
+  }, []);
+
+  return { modus, theme, setModus };
 };

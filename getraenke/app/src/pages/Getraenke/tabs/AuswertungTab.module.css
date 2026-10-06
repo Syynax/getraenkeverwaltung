@@ -1,0 +1,153 @@
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-4) var(--sp-3);
+}
+
+.laden {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: var(--sp-3) var(--sp-4);
+  color: var(--text-2);
+}
+
+/* Kassenzeile: gleich breite Zellen mit Haarlinien. */
+.kasse {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.zelle {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  min-height: 56px;
+  padding: var(--sp-2) var(--sp-3);
+  border-left: 1px solid var(--border);
+}
+
+.zelle:first-child {
+  border-left: 0;
+}
+
+.zelle span {
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+}
+
+.zelle strong {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gewinn {
+  color: var(--success);
+}
+
+.verlust {
+  color: var(--danger);
+}
+
+.diagramme {
+  display: grid;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+}
+
+.diagramm {
+  min-width: 0;
+  padding: var(--sp-2) var(--sp-3) var(--sp-3);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.diagramm h3,
+.titel {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.titel {
+  padding: var(--sp-3) var(--sp-4) 0;
+}
+
+.flaeche {
+  position: relative;
+  height: 180px;
+}
+
+.leer {
+  margin: 0;
+  padding-top: var(--sp-5);
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
+.storniert td {
+  color: var(--text-3);
+}
+
+.storniert .menge {
+  text-decoration: line-through;
+}
+
+.eingang {
+  color: var(--success);
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+
+/* bp: 768 */
+@media not all and (min-width: 768px) {
+  .kasse {
+    grid-auto-flow: row;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .zelle:nth-child(odd) {
+    border-left: 0;
+  }
+
+  .zelle:nth-child(n + 3) {
+    border-top: 1px solid var(--border);
+  }
+
+  .block,
+  .diagramme,
+  .laden {
+    padding-left: var(--sp-3);
+    padding-right: var(--sp-3);
+  }
+
+  .titel {
+    padding-left: var(--sp-3);
+  }
+}
+
+/* bp: 768 */
+@media (min-width: 768px) {
+  .diagramme {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .flaeche {
+    height: 220px;
+  }
+}

@@ -1,6 +1,9 @@
 import { useState, useEffect, useMemo } from 'react';
 import type { BestandMitSorte, Einkaufsliste } from '../../types/getraenke';
-import { ladeEinkaufDraft, merkeEinkaufDraft, type EinkaufDraft } from './hilfen';
+import {
+  ladeEinkaufDraft, merkeEinkaufDraft, gruppiereNachOberkategorie,
+  type EinkaufDraft, type SortenGruppe,
+} from './hilfen';
 
 /**
  * Der Zustand des Einkauf-Tabs an einem Ort.
@@ -8,6 +11,10 @@ import { ladeEinkaufDraft, merkeEinkaufDraft, type EinkaufDraft } from './hilfen
  * Er hängt an mehr Teilen als die übrigen Ansichten – erfasste Mengen, der
  * Filter, die Gruppierung und die Summe greifen ineinander. Als eigener Hook
  * bleibt der Tab eine reine Darstellung und die Seite muss davon nichts wissen.
+ *
+ * Ein frischer Entwurf ist mit der Empfehlung vorbelegt: eigenständige Sorten
+ * mit ihrer Bestellmenge, Gruppenmitglieder mit 0 – welche Marke es wird,
+ * entscheidet der Einkauf.
  */
 
 export interface EinkaufsZeile {
@@ -19,13 +26,12 @@ export interface EinkaufsZeile {
   empfohleneBestellung: number;
 }
 
-export interface EinkaufsBlock {
-  id: number | null;
-  name: string | null;
-  eintraege: BestandMitSorte[];
+export interface EinkaufsBlock extends SortenGruppe {
   /** Gruppenbedarf, sofern die Oberkategorie einen offenen Soll hat. */
   bedarf: Einkaufsliste['gruppen'][number] | undefined;
+  /** Kästen, die in dieser Gruppe schon erfasst sind. */
   erfasst: number;
+  /** Was vom Gruppenbedarf noch nicht verteilt ist. */
   offen: number;
 }
 
@@ -62,8 +68,25 @@ export const useEinkauf = (bestand: BestandMitSorte[], einkaufsliste: Einkaufsli
   const aendereMenge = (b: BestandMitSorte, delta: number) => {
     setDraft(prev => {
       const alt = zeileAus(b, prev);
-      return { ...prev, [b.sorte.id]: { ...alt, menge: Math.max(0, alt.menge + delta) } };
+      return { ...prev, [b.sorte.id]: { ...alt, menge: Math.min(1000, Math.max(0, alt.menge + delta)) } };
     });
+  };
+
+  /**
+   * Eine gebuchte Zeile auf 0 setzen – nicht löschen: Gelöscht fiele sie auf
+   * die (noch alte) Empfehlung zurück und ein zweiter Versuch buchte doppelt.
+   */
+  const entferne = (sorteId: number) => {
+    setDraft(prev => {
+      const b = bestand.find(x => x.sorte.id === sorteId);
+      const alt = prev[sorteId] ?? { menge: 0, preis: b?.sorte.einkaufspreis ?? 0 };
+      return { ...prev, [sorteId]: { ...alt, menge: 0 } };
+    });
+  };
+
+  /** „Zurücksetzen": alle Mengen auf 0, die Preise bleiben. */
+  const zuruecksetzen = () => {
+    setDraft(prev => Object.fromEntries(bestand.map(b => [b.sorte.id, { ...zeileAus(b, prev), menge: 0 }])));
   };
 
   /**
@@ -89,8 +112,7 @@ export const useEinkauf = (bestand: BestandMitSorte[], einkaufsliste: Einkaufsli
 
   /**
    * Sorten, die zu einer Gruppe mit Bedarf gehören. Vorbelegt wird bei ihnen
-   * keine Menge – welche Marke es wird, entscheidet der Einkauf. Sichtbar
-   * bleiben müssen sie trotzdem.
+   * keine Menge – sichtbar bleiben müssen sie trotzdem.
    */
   const gruppenSorten = useMemo(() => {
     const ids = new Set<number>();
@@ -108,59 +130,61 @@ export const useEinkauf = (bestand: BestandMitSorte[], einkaufsliste: Einkaufsli
 
   const sichtbar = nurNachbestellen ? offen : bestand;
 
+  /** Erfasste Kästen je Oberkategorie – über alle Sorten, nicht nur die sichtbaren. */
+  const erfasstJeGruppe = useMemo(() => {
+    const summen = new Map<number | null, number>();
+    for (const b of bestand) {
+      summen.set(b.oberkategorieId, (summen.get(b.oberkategorieId) ?? 0) + zeileAus(b, draft).menge);
+    }
+    return summen;
+    // zeileAus hängt nur an empfehlungJeSorte und dem übergebenen Entwurf.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bestand, draft, empfehlungJeSorte]);
+
   /**
-   * Nach Oberkategorie geblockt, damit der Gruppenbedarf dort steht, wo die
-   * Mengen erfasst werden – und beim Hochsteppen live herunterzählt.
+   * Nach Oberkategorie geblockt (dieselbe Regel wie im Bestand), damit der
+   * Gruppenbedarf dort steht, wo die Mengen erfasst werden – und beim
+   * Hochsteppen live herunterzählt.
    */
   const bloecke = useMemo<EinkaufsBlock[]>(() => {
     const bedarfJeGruppe = new Map(einkaufsliste.gruppen.map(g => [g.oberkategorie.id, g]));
-    const gesammelt = new Map<number | null, { id: number | null; name: string | null; eintraege: BestandMitSorte[] }>();
-
-    for (const b of sichtbar) {
-      const schluessel = b.oberkategorieId;
-      const vorhanden = gesammelt.get(schluessel);
-      if (vorhanden) vorhanden.eintraege.push(b);
-      else gesammelt.set(schluessel, { id: schluessel, name: b.oberkategorieName, eintraege: [b] });
-    }
-
-    return [...gesammelt.values()].sort((a, b) => {
-      if (a.name === null) return 1;
-      if (b.name === null) return -1;
-      return a.name.localeCompare(b.name, 'de');
-    }).map(block => {
-      const bedarf = block.id != null ? bedarfJeGruppe.get(block.id) : undefined;
-      const erfasst = block.eintraege.reduce((summe, b) => summe + zeileAus(b, draft).menge, 0);
+    return gruppiereNachOberkategorie(sichtbar, []).map(gruppe => {
+      const bedarf = gruppe.id !== null ? bedarfJeGruppe.get(gruppe.id) : undefined;
+      const erfasst = erfasstJeGruppe.get(gruppe.id) ?? 0;
       return {
-        ...block,
+        ...gruppe,
         bedarf,
         erfasst,
         offen: bedarf ? Math.max(0, bedarf.empfohleneBestellung - erfasst) : 0,
       };
     });
-    // zeileAus hängt nur an empfehlungJeSorte und dem übergebenen Entwurf.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sichtbar, einkaufsliste, draft, empfehlungJeSorte]);
+  }, [sichtbar, einkaufsliste, erfasstJeGruppe]);
 
-  const summe = useMemo(() =>
-    bestand.reduce((s, b) => {
-      const z = zeileAus(b, draft);
-      return s + (z.menge > 0 ? z.menge * z.preis : 0);
-    }, 0),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [bestand, draft, empfehlungJeSorte],
-  );
+  /** Gruppenbedarf, der noch auf keine Marke verteilt ist – auch für ausgeblendete Gruppen. */
+  const offenGruppen = useMemo(() => einkaufsliste.gruppen.reduce(
+    (s, g) => s + Math.max(0, g.empfohleneBestellung - (erfasstJeGruppe.get(g.oberkategorie.id) ?? 0)),
+    0,
+  ), [einkaufsliste, erfasstJeGruppe]);
 
   /** Was tatsächlich gebucht wird: alle Zeilen mit Menge. */
-  const zuBuchen = () => bestand
+  const positionen = useMemo(() => bestand
     .map(b => {
       const z = zeileAus(b, draft);
       return { sorteId: b.sorte.id, menge: z.menge, einkaufspreis: z.preis };
     })
-    .filter(i => i.menge > 0);
+    .filter(i => i.menge > 0),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [bestand, draft, empfehlungJeSorte]);
+
+  const summe = positionen.reduce((s, p) => s + p.menge * p.einkaufspreis, 0);
+  const summeKaesten = positionen.reduce((s, p) => s + p.menge, 0);
 
   return {
     draft,
+    /** Zurück zum frischen Entwurf (wieder mit Empfehlung vorbelegt). */
     leeren: () => setDraft({}),
+    zuruecksetzen,
+    entferne,
     nurNachbestellen,
     setNurNachbestellen,
     zeile,
@@ -171,7 +195,12 @@ export const useEinkauf = (bestand: BestandMitSorte[], einkaufsliste: Einkaufsli
     offen,
     sichtbar,
     bloecke,
+    offenGruppen,
     summe,
-    zuBuchen,
+    summeKaesten,
+    anzahl: positionen.length,
+    zuBuchen: () => positionen,
   };
 };
+
+export type Einkauf = ReturnType<typeof useEinkauf>;

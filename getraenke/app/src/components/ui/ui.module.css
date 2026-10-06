@@ -1,0 +1,319 @@
+/* ============================================
+   Knöpfe
+   ============================================ */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  height: var(--ctl-h);
+  padding: 0 var(--sp-3);
+  border: 1px solid transparent;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  flex: none;
+}
+
+.sm {
+  height: var(--ctl-h-sm);
+  padding: 0 var(--sp-2);
+}
+
+.block {
+  width: 100%;
+  height: var(--row-h);
+}
+
+.primary {
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+  color: var(--on-accent);
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--accent-fill-hover);
+  border-color: var(--accent-fill-hover);
+}
+
+.secondary {
+  background: var(--surface);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.secondary:hover:not(:disabled) {
+  background: var(--surface-alt);
+}
+
+.ghost {
+  background: transparent;
+  color: var(--accent);
+}
+
+.ghost:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+
+.danger {
+  background: var(--danger-fill);
+  border-color: var(--danger-fill);
+  color: var(--on-accent);
+}
+
+.danger:hover:not(:disabled) {
+  background: var(--danger-fill-hover);
+  border-color: var(--danger-fill-hover);
+}
+
+/* Quadratisch, Icon exakt mittig; Trefferfläche unsichtbar um 4 px grösser. */
+.iconBtn {
+  position: relative;
+  width: var(--ctl-h);
+  padding: 0;
+  gap: 0;
+}
+
+.iconBtn::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
+
+.iconBtn i {
+  font-size: 0.875rem;
+  line-height: 1;
+}
+
+.iconSm {
+  width: var(--ctl-h-sm);
+  height: var(--ctl-h-sm);
+}
+
+/* ============================================
+   Auswahl (Segmented)
+   ============================================ */
+.seg {
+  display: inline-flex;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  max-width: 100%;
+}
+
+.segBlock {
+  display: flex;
+  width: 100%;
+}
+
+.segBlock .segItem {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.segItem {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  height: calc(var(--ctl-h) - 2px);
+  padding: 0 var(--sp-3);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text-2);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+
+.segItem span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.segItem + .segItem {
+  border-left: 1px solid var(--border-strong);
+}
+
+.segItem:hover {
+  color: var(--text);
+}
+
+.segAktiv,
+.segAktiv:hover {
+  background: var(--accent-fill);
+  color: var(--on-accent);
+}
+
+.segSm .segItem {
+  height: calc(var(--ctl-h-sm) - 2px);
+  padding: 0 var(--sp-2);
+}
+
+.segInput {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.segItem:has(.segInput:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  z-index: 1;
+}
+
+.segItem:has(.segInput:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ============================================
+   Formularteile
+   ============================================ */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.fieldLabel {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.fieldHint {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+/* Im Stepper liegen Knopf und Feld direkt aneinander – nur nach oben/unten vergrössern. */
+.stepper .iconBtn::after {
+  inset: -4px 0;
+}
+
+.stepperFeld {
+  width: 44px;
+  height: var(--ctl-h);
+  min-height: var(--ctl-h);
+  padding: 0;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  border-left: 0;
+  border-right: 0;
+}
+
+.preis {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.preisSchmal {
+  width: 76px;
+}
+
+.confirmText {
+  white-space: pre-line;
+}
+
+/* ============================================
+   Kopf einer Ansicht
+   ============================================ */
+.vhWrap {
+  background: var(--bg);
+}
+
+.vh {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: var(--viewheader-h);
+  padding: var(--sp-1) var(--sp-4);
+}
+
+.vhTitel {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  flex: 1;
+  min-width: 0;
+}
+
+.vhTitel h2 {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.vhMeta {
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.vhAktionen {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex: none;
+}
+
+.vhZurueck {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  height: var(--ctl-h-sm);
+  padding: 0 var(--sp-2) 0 0;
+  background: none;
+  border: 0;
+  color: var(--accent);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+  flex: none;
+}
+
+.vhExtra {
+  padding: 0 var(--sp-4) var(--sp-2);
+}
+
+/* bp: 768 */
+@media not all and (min-width: 768px) {
+  .vh {
+    padding: var(--sp-1) var(--sp-3);
+  }
+
+  .vhExtra {
+    padding: 0 var(--sp-3) var(--sp-2);
+  }
+}
+
+/* bp: 768 */
+@media (min-width: 768px) {
+  .vhZurueck {
+    display: none;
+  }
+}
+
+/* bp: 768 */
+@media not all and (min-width: 768px) {
+  .nurDesktop.nurDesktop {
+    display: none;
+  }
+}

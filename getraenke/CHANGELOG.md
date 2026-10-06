@@ -1,5 +1,91 @@
 # Changelog
 
+## 1.9.0
+
+Neue Oberfläche: dicht statt dekorativ, auf dem Handy und am Desktop gleich gut
+zu bedienen. Am Server ändert sich nichts – Daten, Optionen und Sicherungen
+bleiben, wie sie sind.
+
+### Aussehen und Navigation
+
+- **Eckig, ohne Schatten, Blau als Akzent.** Rot steht nur noch für Warnungen
+  und alles, was sich nicht zurückholen lässt. Hell und dunkel sind
+  gleichwertig; unter **Mehr → Design** gibt es **System / Hell / Dunkel** –
+  „System" folgt der Einstellung des Geräts auch im laufenden Betrieb. Eine
+  frühere Wahl aus 1.8 wird dabei nicht übernommen, es startet mit „System"
+- **Handy: feste Tab-Leiste unten** mit Bestand · Einkauf · Scannen · Events ·
+  Mehr. **Desktop: Tab-Reihe oben** mit zusätzlich Auswertung und Sorten
+- **Kopfzeile** mit Titel und dem Lagerstand auf einen Blick: „3 nachbestellen
+  · 42 K" (rot, sobald etwas nachzubestellen ist). Auf dem Desktop sitzt dort
+  auch **Extern öffnen**
+- **Mehr** sammelt alles ohne eigenen Tab: Inventur, Oberkategorien, Neue
+  Sorte, Sicherung herunterladen, Daten importieren, Design, Extern öffnen,
+  Konto mit Abmelden. Die Knöpfe der alten Kopfleiste sind dorthin gewandert
+- Rückfragen und Meldungen erscheinen in der App statt als Browser-Dialog –
+  die funktionierten im Home-Assistant-Fenster nicht zuverlässig und kannten
+  kein dunkles Design
+- Die Ansicht steht in der Adresse (`#einkauf`), ein Neuladen landet wieder dort
+
+### Bestand
+
+- **Eine dichte Tabelle** statt Karten: Sorte, Lager/Soll („3 +9 Fl / 4"),
+  ±-Knöpfe. Am Desktop zusätzlich Kategorie, Bestellmenge, Gebinde und Preise
+- **±1 Kasten mit „Rückgängig":** Nach jedem Tipp steht fünf Sekunden lang
+  „−1 K Cola · Rückgängig" unten. Rückgängig storniert genau diese Buchung.
+  Ein zweiter Tipp, bevor die erste Buchung durch ist, wird ignoriert statt
+  doppelt gebucht
+- **Oberkategorie-Gruppen lassen sich zuklappen** – im Bestand, im Einkauf und
+  in der Inventur gemeinsam, gemerkt im Browser. Summe, Warnung und Bestellmarker
+  bleiben auch zugeklappt in der Kopfzeile stehen
+- **Zeile antippen** öffnet die Sorte: Kurzinfo, eine Buchung von Hand
+  (Eingang, Ausgang, Schwund), Bestand korrigieren, Sorte bearbeiten,
+  Deaktivieren. Der globale „Buchung"-Knopf entfällt dafür
+- Die Gruppenwarnung stimmt nach ±1 sofort, nicht erst nach dem Nachladen
+
+### Einkauf
+
+- **Startet mit der Empfehlung vorausgefüllt** wie bisher; **Zurücksetzen**
+  stellt jetzt alle Mengen auf 0 (bisher: zurück auf die Empfehlung)
+- **Fuss mit Summe und „Verbuchen"** bleibt beim Scrollen stehen: Kästen,
+  Betrag, Anzahl Sorten und offener Gruppenbedarf
+- **Keine Doppelbuchung nach einem Teilfehler.** Gebucht wird weiter Zeile für
+  Zeile; jede gebuchte Zeile fällt sofort aus dem Entwurf. Scheitert die
+  dritte von fünf, heisst es „2 von 5 gebucht. Fehler bei …" – ein zweiter
+  Versuch bucht nur noch den Rest. Bisher wurden dabei die ersten zwei doppelt
+  gebucht
+- Preise mit deutschem Komma; der Filter heisst **Nachbestellen | Alle**
+
+### Scannen, Events, Auswertung, Sorten
+
+- **Scannen:** gleiche Abläufe wie 1.8.3, neu angeordnet. Unbekannte Codes
+  stehen als Liste mit Produkt aus Open Food Facts, Auswahl, **Zuordnen**,
+  **+** (Neue Sorte daraus) und **×** – am Desktop rechts neben der Kamera
+- **Events** als kompakte, aufklappbare Liste: offene zuerst nach Datum,
+  danach die abgeschlossenen. Das Standarddatum eines neuen Events ist jetzt
+  wirklich heute (bisher kurz nach Mitternacht noch gestern)
+- **Auswertung** lädt Verbrauch und Kassenbericht erst beim Öffnen – eine
+  Buchung zieht nicht mehr jedes Mal das ganze Archiv nach. Diagrammfarben
+  folgen dem Design
+- **Neuer Tab Sorten:** alle Stammdaten in einer Tabelle, Zeile antippen zum
+  Bearbeiten
+- Beim Bearbeiten einer Gruppensorte bleibt der Soll-Bestand 0 erhalten
+  (bisher setzte das Formular ihn beim Öffnen auf 4)
+- Mehrere Barcodes lassen sich im Sortenformular jetzt kommagetrennt tippen –
+  bisher verschwand das Komma sofort wieder
+
+### Unterbau
+
+- Weniger Anfragen: Eine Buchung patcht Bestand und Verlauf aus der Antwort
+  und lädt nur Einkaufsliste und Gruppen nach – entprellt, überholte Antworten
+  werden verworfen. Wer zurück in den Tab kommt, bekommt den aktuellen Stand
+- „Sitzung abgelaufen" erscheint jetzt auch wirklich in der Anmeldemaske
+- Validierungsfehler des Servers zeigen den eigentlichen Grund statt
+  „Validierungsfehler"
+- Chart.js wird erst mit der Auswertung geladen; der Rest startet schneller
+- `Getraenke.tsx` ist ein schlanker Controller (unter 300 Zeilen); Ansichten,
+  Dialoge und Bausteine (`components/ui`) liegen in eigenen Dateien. Alle
+  Farben stehen als Token in `index.css`
+
 ## 1.8.3
 
 ### Import und Datendatei

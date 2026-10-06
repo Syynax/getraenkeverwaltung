@@ -7,48 +7,38 @@
 
 .textInput {
   flex: 1;
-  padding: 0.5rem 2.25rem 0.5rem 0.75rem;
-  font-family: inherit;
-  font-size: 0.875rem;
+  min-width: 0;
+  padding-right: calc(var(--ctl-h) + var(--sp-1));
   font-variant-numeric: tabular-nums;
-  background: var(--card-bg, #ffffff);
-  color: var(--text-primary, #1c1d20);
-  border: 1px solid var(--border-color, #d9d4ca);
-  border-radius: var(--radius-md, 5px);
-  transition: border-color 0.15s, box-shadow 0.15s;
-}
-
-.textInput:focus {
-  outline: none;
-  border-color: var(--accent, #c8102e);
-  box-shadow: 0 0 0 3px var(--accent-soft, rgba(200, 16, 46, 0.08));
+  border-color: var(--border-strong);
 }
 
 .textInput[aria-invalid='true'] {
-  border-color: var(--signal-red, #b91c1c);
+  border-color: var(--danger);
 }
 
+/* Kalender-Knopf: 36 px, rechts im Feld. */
 .pickerBtn {
   position: absolute;
-  right: 1px;
   top: 1px;
+  right: 1px;
   bottom: 1px;
-  width: 2rem;
+  width: var(--ctl-h);
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 0;
   background: transparent;
-  border: none;
-  border-left: 1px solid var(--border-color, #d9d4ca);
-  color: var(--text-secondary, #6b6862);
+  border: 0;
+  border-left: 1px solid var(--border);
+  border-radius: 0;
+  color: var(--text-2);
   cursor: pointer;
-  font-family: inherit;
-  border-radius: 0 var(--radius-md, 5px) var(--radius-md, 5px) 0;
 }
 
 .pickerBtn:hover {
-  color: var(--text-primary, #1c1d20);
-  background: var(--bg-secondary, #ebe7df);
+  color: var(--text);
+  background: var(--surface-alt);
 }
 
 .hiddenPicker {

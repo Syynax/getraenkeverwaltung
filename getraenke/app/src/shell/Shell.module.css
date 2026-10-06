@@ -1,0 +1,179 @@
+/* Kopfblock: AppBar und (Desktop) Tab-Reihe kleben gemeinsam oben. */
+.kopf {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.appBar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: var(--appbar-h);
+  padding: 0 var(--sp-2) 0 var(--sp-4);
+}
+
+.logo {
+  color: var(--accent);
+  font-size: 1.125rem;
+  flex: none;
+}
+
+.titel {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.status {
+  flex: none;
+  padding-right: var(--sp-2);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.statusWarn {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+/* Login-Warnung: volle Breite, nicht wegklickbar. */
+.warnung {
+  border-left: 0;
+}
+
+.nav {
+  display: flex;
+  background: var(--surface);
+}
+
+.tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  background: none;
+  border: 0;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.tab span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tab:hover {
+  color: var(--text);
+}
+
+.inhalt {
+  padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + var(--sp-4));
+}
+
+.laden {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-4);
+  color: var(--text-2);
+}
+
+.ladeFehler {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+}
+
+/* bp: 768 – Handy: feste Leiste unten */
+@media not all and (min-width: 768px) {
+  .nurDesktop.nurDesktop {
+    display: none;
+  }
+
+  .nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 30;
+    height: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
+    padding-bottom: env(safe-area-inset-bottom);
+    border-top: 1px solid var(--border);
+  }
+
+  .tab {
+    flex: 1 1 0;
+    flex-direction: column;
+    gap: 2px;
+    font-size: var(--fs-xs);
+  }
+
+  .tab i {
+    font-size: 18px;
+  }
+
+  .aktiv,
+  .aktivHandy {
+    color: var(--accent);
+  }
+
+  .aktiv::before,
+  .aktivHandy::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: var(--accent);
+  }
+}
+
+/* bp: 768 – Desktop: Tab-Reihe unter der AppBar, Inhalt zentriert */
+@media (min-width: 768px) {
+  .nav {
+    height: 40px;
+    padding: 0 var(--sp-2);
+    border-top: 1px solid var(--border);
+  }
+
+  .tab {
+    gap: var(--sp-2);
+    padding: 0 var(--sp-3);
+    font-size: var(--fs-sm);
+    font-weight: 500;
+  }
+
+  .aktiv {
+    color: var(--accent);
+  }
+
+  .aktiv::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 2px;
+    background: var(--accent);
+  }
+
+  .inhalt {
+    max-width: var(--content-max);
+    margin: 0 auto;
+    padding-bottom: var(--sp-5);
+  }
+}

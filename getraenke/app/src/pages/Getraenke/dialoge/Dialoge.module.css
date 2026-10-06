@@ -1,0 +1,224 @@
+/* Gemeinsames Formular-Layout aller Dialoge. */
+.felder {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.reihe2,
+.reihe3 {
+  display: grid;
+  gap: var(--sp-3);
+}
+
+.text {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.zwischentitel {
+  margin: var(--sp-2) 0 0;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.gebinde {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+.gebindeEigen {
+  width: 72px;
+  text-align: center;
+}
+
+/* Aufklappbarer Bereich für freiwillige Felder. */
+.mehrFelder {
+  border-top: 1px solid var(--border);
+  padding-top: var(--sp-2);
+}
+
+.mehrFelder > summary {
+  min-height: var(--ctl-h);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--accent);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mehrFelderInhalt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding-top: var(--sp-2);
+}
+
+/* Kurzinfo als Definitionsliste, zwei Spalten. */
+.kurzinfo {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--sp-1) var(--sp-4);
+  margin: 0;
+  font-size: var(--fs-sm);
+}
+
+.kurzinfo dt {
+  color: var(--text-2);
+}
+
+.kurzinfo dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.warn {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+
+.abschnitt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding-top: var(--sp-4);
+  margin-top: var(--sp-4);
+  border-top: 1px solid var(--border);
+}
+
+
+/* Aktionsliste mit 44-px-Zeilen. */
+.aktionen {
+  display: flex;
+  flex-direction: column;
+  margin: var(--sp-4) calc(-1 * var(--sp-4)) calc(-1 * var(--sp-4));
+  border-top: 1px solid var(--border);
+}
+
+.aktion {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: var(--row-h);
+  padding: 0 var(--sp-4);
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  font-size: var(--fs-md);
+  text-align: left;
+  cursor: pointer;
+}
+
+.aktion:last-child {
+  border-bottom: 0;
+}
+
+.aktion:hover {
+  background: var(--surface-alt);
+}
+
+.aktion > i:first-child {
+  width: 20px;
+  color: var(--accent);
+  text-align: center;
+}
+
+.aktion > span {
+  flex: 1;
+}
+
+.aktion > i:last-child {
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+
+.aktionGefahr,
+.aktionGefahr > i:first-child {
+  color: var(--danger);
+}
+
+/* Listen in Dialogen (Oberkategorien, Inventur-Ergebnis). */
+.liste {
+  margin: 0 calc(-1 * var(--sp-4));
+}
+
+.zahlFeld {
+  width: 80px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Event-Positionen */
+.positionKopf {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.positionen {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.position {
+  display: grid;
+  gap: var(--sp-2);
+  align-items: center;
+}
+
+.positionSpalten {
+  display: none;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.leer {
+  padding: var(--sp-3);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  text-align: center;
+  border: 1px dashed var(--border-strong);
+}
+
+/* bp: 768 */
+@media (min-width: 768px) {
+  .reihe2 {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .reihe3 {
+    grid-template-columns: 2fr 1fr 1fr;
+  }
+
+  .position,
+  .positionSpalten {
+    display: grid;
+    grid-template-columns: 9rem 1fr 5rem 6rem 36px;
+  }
+}
+
+/* bp: 768 – Handy: Position zweizeilig */
+@media not all and (min-width: 768px) {
+  .position {
+    grid-template-columns: 1fr 4.5rem 5.5rem 36px;
+    padding-bottom: var(--sp-2);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .positionArtikel {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}

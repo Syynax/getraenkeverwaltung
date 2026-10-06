@@ -7,11 +7,80 @@ der Feuerwehr-Einsatzstatistik in ein eigenständiges Home-Assistant-Add-on.
 
 | Tab | Inhalt |
 | --- | --- |
-| **Bestand** | Kästen pro Sorte im Lager, nach Oberkategorien gruppiert, Schnellbuchung ±1 Kasten, Einkaufsliste mit Bestellempfehlung |
-| **Einkauf** | Kompletten Einkauf mit Menge und Preis je Kasten auf einmal ins Lager buchen; zeigt standardmässig nur, was nachbestellt werden soll |
+| **Bestand** | Kästen pro Sorte im Lager als dichte Tabelle, nach Oberkategorien gruppiert (zuklappbar), Schnellbuchung ±1 Kasten mit „Rückgängig", Bestellmarker |
+| **Einkauf** | Kompletten Einkauf mit Menge und Preis je Kasten ins Lager buchen; vorausgefüllt mit der Bestellempfehlung, zeigt standardmässig nur, was nachbestellt werden soll; Einkaufsliste kopieren und drucken |
 | **Scannen** | Flaschen-Barcode scannen → 1 Kasten dieser Sorte ins Lager; wahlweise mit einem Handy als gekoppeltem Scanner; unbekannte Codes werden in einer offenen Produktdatenbank nachgeschlagen und lassen sich einer Sorte zuordnen |
 | **Events** | Sommerfest & Co. mit eigener Einkaufsliste (Getränkesorten + freie Artikel), druckbar |
-| **Auswertung** | Letzte Buchungen, Verbrauch pro Monat, Kassenbericht (Einnahmen/Ausgaben/Gewinn) |
+| **Auswertung** | Kassenbericht (Einnahmen/Ausgaben/Gewinn, Schwund), Verbrauch und Kasse pro Monat, die letzten 50 Buchungen mit Storno |
+| **Sorten** | Stammdaten aller Sorten in einer Tabelle – antippen zum Bearbeiten |
+| **Mehr** | Inventur, Oberkategorien, Neue Sorte, Sicherung, Import, Design, Abmelden |
+
+## Bedienung
+
+### Navigation
+
+- **Handy:** Unten steht eine feste Leiste mit **Bestand · Einkauf · Scannen ·
+  Events · Mehr**. Auswertung und Sorten liegen unter **Mehr**; von dort führt
+  oben links „Mehr" wieder zurück.
+- **Desktop** (ab 768 px Breite): Die Tabs stehen oben unter der Kopfzeile –
+  **Bestand · Einkauf · Scannen · Events · Auswertung · Sorten · Mehr**.
+- Die Kopfzeile zeigt rechts den Lagerstand auf einen Blick, etwa
+  „3 nachbestellen · 42 K": wie viele Sorten bzw. Gruppen nachzubestellen sind
+  (rot, sobald es mindestens eine ist) und wie viele volle Kästen im Lager
+  stehen. Auf dem Desktop steht daneben **Extern öffnen**, wenn
+  `oeffentliche_url` gesetzt ist.
+- Die gewählte Ansicht steht in der Adresse (`…#einkauf`); ein Neuladen landet
+  wieder dort.
+
+### Mehr
+
+| Gruppe | Einträge |
+| --- | --- |
+| (nur Handy) | Auswertung, Sorten verwalten |
+| Bestand | Inventur, Oberkategorien, Neue Sorte |
+| Daten | Sicherung herunterladen, Daten importieren (ersetzt alle Daten und leert das Archiv) |
+| Ansicht | Design **System / Hell / Dunkel**, Extern öffnen (nur mit `oeffentliche_url`) |
+| Konto | „Angemeldet als …" und **Abmelden** – nur bei aktiver Anmeldung |
+
+„System" folgt der Hell/Dunkel-Einstellung des Geräts, auch im laufenden
+Betrieb. Gespeichert wird nur eine ausdrückliche Wahl, und zwar im Browser –
+jedes Gerät hat also seine eigene.
+
+### Bestand
+
+Eine Zeile je Sorte: Name, **Lager / Soll** (etwa „3 +9 Fl / 4" – 3 volle
+Kästen, 9 einzelne Flaschen, Soll 4) und die Knöpfe **−** und **+**. Rot heisst:
+unter der Warnschwelle. Am Desktop stehen zusätzlich Kategorie, Bestellmenge,
+Gebinde und Preise; auf dem Handy zeigt ein kleiner Einkaufswagen mit Zahl,
+dass die Sorte auf der Einkaufsliste steht. Sorten, die auf den Soll ihrer
+Gruppe einzahlen, zeigen „/ –" statt eines eigenen Solls.
+
+**±1 mit Rückgängig:** Jeder Tipp auf − oder + bucht sofort einen Kasten. Unten
+erscheint fünf Sekunden lang „−1 K Cola · Rückgängig"; **Rückgängig** storniert
+genau diese Buchung (sie bleibt im Verlauf als storniert sichtbar). Bei mehreren
+schnellen Tipps gibt es je Buchung eine eigene Meldung, höchstens drei stehen
+gleichzeitig da. Solange eine Buchung für eine Sorte noch unterwegs ist, sind
+ihre Knöpfe kurz gesperrt – ein Doppeltipp bucht nicht doppelt.
+
+**Zeile antippen** öffnet die Sorte: Lager, Soll, Warnschwelle, Oberkategorie
+und Empfehlung auf einen Blick, darunter eine Buchung von Hand (Eingang,
+Ausgang oder Schwund, Menge in Kästen, Notiz) und die Aktionen **Bestand
+korrigieren**, **Sorte bearbeiten** und **Deaktivieren**.
+
+### Zuklappbare Gruppen
+
+Gibt es Oberkategorien, hat jede Gruppe eine Kopfzeile – im Bestand, im Einkauf
+und in der Inventur. Ein Tipp auf die Kopfzeile klappt die Gruppe zu oder auf.
+Der Zustand gilt für alle drei Ansichten gemeinsam und wird im Browser gemerkt;
+neu sind alle Gruppen offen.
+
+Eine zugeklappte Gruppe zeigt in der Kopfzeile weiterhin alles Wichtige:
+
+- im **Bestand** die Summe in Kästen, die Warnschwelle, ein rotes
+  Warndreieck, wenn die Gruppe darunter liegt, und den offenen Gruppenbedarf
+  (Einkaufswagen mit Zahl) – eine Warnung verschwindet also nie im Zugeklappten
+- im **Einkauf** den Gruppenbedarf („noch 3 von 5 K zu verteilen") und, wenn in
+  der Gruppe schon etwas erfasst ist, „· 4 K erfasst"
 
 ## Installation
 
@@ -45,7 +114,7 @@ oeffentliche_url: https://getraenke.example.de
 | Option | Bedeutung |
 | --- | --- |
 | `titel` | Überschrift in der Kopfleiste und im Browser-Tab |
-| `untertitel` | Kleine Zeile darunter, darf leer bleiben |
+| `untertitel` | Kleine Zeile in der Anmeldemaske und unten unter **Mehr**, darf leer bleiben |
 | `anmeldung` | Wann die Anmeldemaske kommt – siehe unten |
 | `sitzungsdauer_tage` | Wie lange man angemeldet bleibt (1–365, Standard 30) |
 | `benutzer` | Liste aus Name + Passwort; über **+** kommen weitere dazu |
@@ -62,8 +131,9 @@ Wer das Add-on zusätzlich über eine eigene Adresse erreichbar gemacht hat – 
 auf Port 8099 –, trägt sie hier ein. Das Add-on selbst stellt dabei nichts
 bereit, es kennt die Adresse nur:
 
-- In der Kopfleiste erscheint **Extern öffnen**; der Link öffnet die App in
-  einem neuen Tab.
+- Es erscheint **Extern öffnen** – auf dem Desktop als Knopf rechts in der
+  Kopfleiste, auf dem Handy unter **Mehr** (mit der Adresse darunter). Der Link
+  öffnet die App in einem neuen Tab.
 - Im Scannen-Tab wird sie als Ausweg angeboten, wenn die Kamera hier nicht geht
   (siehe „Barcode-Scanner").
 
@@ -90,8 +160,8 @@ Benutzerliste. Passwörter werden im Konfigurationsdialog verdeckt eingegeben.
 | `aus` | Keine Anmeldung – nur sinnvoll, wenn ausschliesslich der Ingress genutzt wird |
 
 Nach dem ersten Start gilt `admin` / `bitte-aendern`. **Sofort ändern** – solange
-das Standardpasswort gesetzt ist, steht ein oranger Warnbalken über der App und
-eine Warnung im Add-on-Log.
+das Standardpasswort gesetzt ist, steht ein roter Warnbalken unter der Kopfzeile
+und eine Warnung im Add-on-Log.
 
 Weitere Details:
 
@@ -105,7 +175,9 @@ Weitere Details:
 - Ist `anmeldung` eingeschaltet, aber **kein** Benutzer hinterlegt, läuft das
   Add-on offen weiter (sonst käme niemand mehr rein) und zeigt einen Warnbalken.
 
-Der Benutzername steht oben rechts; ein Klick darauf meldet ab.
+Wer angemeldet ist, steht unter **Mehr → Konto**; dort wird auch abgemeldet.
+Läuft die Sitzung ab, kommt die Anmeldemaske mit dem Hinweis „Die Sitzung ist
+abgelaufen".
 
 ## Oberkategorien – mehrere Marken unter einem Dach
 
@@ -118,8 +190,9 @@ insgesamt zu wenig Bier da ist – nicht sobald eine einzelne Marke leer ist. Ei
 Sixpack, das einmal zum Probieren gekauft wurde, soll schliesslich nicht ewig auf
 der Einkaufsliste stehen.
 
-Anzulegen unter **Bestand → Oberkategorien**. Beim Anlegen einer Sorte wählt man
-sie im Feld **Oberkategorie**.
+Anzulegen über **Oberkategorien** – im Kopf von Bestand (Desktop) und Sorten
+oder unter **Mehr**. Beim Anlegen einer Sorte wählt man sie im Feld
+**Oberkategorie**.
 
 ### Wer zahlt auf den Gruppen-Soll ein
 
@@ -139,8 +212,8 @@ bleibt die Vorgabe bei 4 Kästen.
 
 ### Zwei Zahlen, zwei Bedeutungen
 
-Im Bestand steht über jeder Gruppe, wie viel **insgesamt** dasteht – das ist die
-Zahl fürs Regal. Der Dialog **Oberkategorien** zeigt zusätzlich, welcher Teil
+Im Bestand steht in der Kopfzeile jeder Gruppe, wie viel **insgesamt** dasteht –
+das ist die Zahl fürs Regal. Der Dialog **Oberkategorien** zeigt zusätzlich, welcher Teil
 davon auf den Soll zählt, etwa „5,0 Kästen gesamt · 2,0 von 10 auf den Soll".
 Die Einkaufsliste rechnet mit der zweiten Zahl.
 
@@ -168,28 +241,48 @@ Dann gilt:
 **Soll-Bestand 0** heisst „nie nachbestellen" – die Sorte taucht dann nicht mehr
 in der Einkaufsliste auf.
 
-Der schnellste Weg führt über den Scanner: Ist ein Barcode unbekannt, steht in
-der Zuordnen-Box neben „Zuordnen & einbuchen" auch **Neue Sorte daraus anlegen**.
-Name und Gebinde kommen dann aus der Produktdatenbank, der Barcode ist schon
-hinterlegt – meist bleibt nur noch Bestätigen.
+Neue Sorten gibt es über **Neue Sorte** im Kopf von Bestand und Sorten oder
+unter **Mehr**. Der schnellste Weg führt über den Scanner: Ist ein Barcode
+unbekannt, hat seine Zeile neben **Zuordnen** auch den Knopf **+** – „Neue Sorte
+daraus anlegen". Name und Gebinde kommen dann aus der Produktdatenbank, der
+Barcode ist schon hinterlegt – meist bleibt nur noch Bestätigen.
+
+Bearbeiten: im Tab **Sorten** die Zeile antippen, oder im Bestand die Zeile
+antippen → **Sorte bearbeiten**.
 
 ## Einkaufen
 
 Der Einkauf-Tab zeigt standardmässig nur die Sorten, für die eine Bestellung
-ansteht; über **Alle Sorten** kommt man an jede andere heran. Eine Zeile, in der
-schon eine Menge steht, bleibt immer sichtbar.
+ansteht (**Nachbestellen**); über **Alle** kommt man an jede andere heran. Eine
+Zeile, in der schon eine Menge steht, bleibt immer sichtbar.
 
-Der Einkauf ist wie der Bestand nach Oberkategorien geblockt. Über jeder Gruppe
-steht, wie viel noch zu verteilen ist – „noch 6 von 7 Kästen zu verteilen" –
-und die Zahl zählt beim Erfassen live herunter, egal auf welche Marke. Sind alle
-verteilt, wird die Zeile grün.
+Ein neuer Einkauf ist **mit der Empfehlung vorausgefüllt**: Sorten mit eigenem
+Soll stehen schon auf ihrer Bestellmenge, Sorten einer Gruppe auf 0 – welche
+Marke es wird, entscheidet man im Markt. **Zurücksetzen** stellt alle Mengen auf
+0; die Preise bleiben stehen.
 
-Die Menge wird über **−** und **+** erfasst, der Preis je Kasten ist mit dem
-zuletzt bekannten vorbelegt. **Einkauf verbuchen** legt für jede Zeile mit Menge
-einen Eingang an und schreibt den Preis auf der Sorte fort.
+Der Einkauf ist wie der Bestand nach Oberkategorien geblockt. In der Kopfzeile
+jeder Gruppe steht, wie viel noch zu verteilen ist – „noch 6 von 7 K zu
+verteilen" –, und die Zahl zählt beim Erfassen live herunter, egal auf welche
+Marke. Sind alle verteilt, steht dort grün „7 K verteilt". Zugeklappte Gruppen
+zeigen zusätzlich, wie viel darin schon erfasst ist.
+
+Die Menge wird über **−** und **+** erfasst (oder direkt eingetippt), der Preis
+je Kasten ist mit dem zuletzt bekannten vorbelegt und nimmt ein deutsches
+Komma. Unten steht ein Fuss, der beim Scrollen stehen bleibt: Kästen und Betrag
+gesamt, Anzahl Sorten, offener Gruppenbedarf und **Verbuchen**. Verbuchen legt
+für jede Zeile mit Menge einen Eingang an und schreibt den Preis auf der Sorte
+fort.
+
+**Wenn beim Verbuchen etwas schiefgeht:** Gebucht wird Zeile für Zeile, und
+jede gebuchte Zeile fällt sofort aus dem Entwurf (steht danach auf 0).
+Scheitert etwa die dritte von fünf Zeilen, steht im Fuss „2 von 5 gebucht.
+Fehler bei …: … Die übrigen Zeilen stehen noch im Einkauf." Ein zweiter Klick auf
+**Verbuchen** bucht dann nur noch die drei offenen – nichts doppelt.
 
 Der Entwurf übersteht ein Neuladen der Seite – im Getränkemarkt mit wackligem
-Netz geht damit nichts verloren. **Mengen zurücksetzen** leert ihn wieder.
+Netz geht damit nichts verloren. Kopieren und Drucken der Einkaufsliste liegen
+als Knöpfe oben im Einkauf.
 
 ## Wo die Daten liegen und wie sie gesichert werden
 
@@ -226,7 +319,7 @@ nach `/data/archiv/buchungen-JJJJ.json`.
 
 Für die Auswertung ändert sich nichts: Verlauf, Verbrauchsstatistik und
 Kassenbericht lesen das Archiv dazu und zeigen weiterhin alle Jahre. Auch
-**Sichern** und **Export** enthalten immer den vollständigen Bestand.
+die **Sicherung** (Export) enthält immer den vollständigen Bestand.
 
 Was nicht mehr geht: **Buchungen aus archivierten Jahren lassen sich nicht
 stornieren.** Sie sind im Verlauf mit *Archiv* gekennzeichnet und haben keinen
@@ -254,7 +347,7 @@ Der Datenbestand liegt im Add-on unter `/data/getraenke.json` und übersteht
 Neustarts und Updates. Die bestehenden Daten holst du so herüber:
 
 1. In der Einsatzstatistik die Datei `data/getraenke.json` kopieren
-2. Im Add-on oben rechts auf **Import** klicken und diese Datei auswählen
+2. Im Add-on unter **Mehr → Daten importieren** diese Datei auswählen
 3. Bestätigen – der bisherige Stand wird vorher automatisch als
    `/data/getraenke.json.backup-<zeitstempel>` gesichert
 
@@ -268,7 +361,8 @@ Eintrag der Liste.
 > Automaten-Felder werden dabei automatisch entfernt; Flaschen, die dort noch
 > eingetragen sind, wandern ins Lager.
 
-**Sichern** lädt jederzeit den kompletten Bestand als JSON herunter. Dieselbe
+**Mehr → Sicherung herunterladen** lädt jederzeit den kompletten Bestand als
+JSON herunter. Dieselbe
 Datei kann per Import wieder eingespielt werden – so läuft auch ein Umzug auf
 eine andere Home-Assistant-Instanz.
 
@@ -341,7 +435,8 @@ Liste suchen" wird damit ein Bestätigen.
 Was die Datenbank **nicht** abnimmt:
 
 - Die Zuordnung `Barcode → Sorte` bleibt eure Entscheidung. Gespeichert wird
-  weiterhin nur, was ihr über **Zuordnen & einbuchen** bestätigt.
+  weiterhin nur, was ihr über **Zuordnen** bestätigt (das bucht zugleich
+  1 Kasten ein).
 - **Kasten-Barcodes** (ITF-14 auf dem Tray) stehen in keiner öffentlichen
   Datenbank. Deshalb wird weiterhin die Flaschen-EAN gescannt.
 - **Regionale Brauereien** fehlen bei Open Food Facts häufig – dann kommt der
@@ -400,10 +495,14 @@ wird dabei nur der Barcode, keine Bestands- oder Benutzerdaten. Treffer werden
 eine Woche zwischengespeichert, derselbe Code kostet also nur eine Abfrage. Wer
 das Add-on strikt offline betreiben will, setzt `produkt_lookup: false` – der
 Scan funktioniert dann unverändert, nur ohne Vorschlag. Ist die Datenbank gerade
-nicht erreichbar, steht das als Hinweis in der Zuordnen-Box und der Scan läuft
+nicht erreichbar, steht das als Hinweis in der Zeile des Codes und der Scan läuft
 normal weiter.
 
 ## Buchen, Stornieren, Inventur
+
+Von Hand gebucht wird über die Sorte: im Bestand die Zeile antippen, Art und
+Menge wählen, **Buchen** (Enter genügt). Schneller geht ein einzelner Kasten über
+**−** / **+** direkt in der Zeile – mit „Rückgängig" (siehe „Bedienung").
 
 Es gibt drei Buchungsarten:
 
@@ -416,8 +515,10 @@ Es gibt drei Buchungsarten:
 Schwund taucht im Kassenbericht als eigene Kachel auf: der Wert, der in der
 Kasse fehlt. In den Gewinn geht er nicht ein, denn es ist kein Geld geflossen.
 
-**Stornieren:** In **Auswertung → Letzte Buchungen** hat jede Zeile einen
-Rückwärtspfeil – auch Inventurbuchungen, wer sich beim Zählen vertut. Zeilen aus
+**Stornieren:** In **Auswertung → Letzte Buchungen** (auf dem Handy unter
+**Mehr**) hat jede Zeile einen Rückwärtspfeil – auch Inventurbuchungen, wer sich
+beim Zählen vertut. Stornierte Zeilen bleiben grau und durchgestrichen stehen,
+mit „storniert von …", wenn eine Anmeldung aktiv ist. Zeilen aus
 archivierten Jahren sind mit *Archiv* markiert und lassen sich nicht mehr
 stornieren. Der dreht die Bestandswirkung zurück; die Buchung bleibt
 durchgestrichen stehen und zählt nirgends mehr mit. Gelöscht wird nichts – eine
@@ -425,7 +526,7 @@ Kassenprüfung soll sehen können, dass korrigiert wurde. Würde der Bestand dur
 den Storno negativ, wird er abgelehnt; dann ist die Ware zwischenzeitlich
 ausgebucht worden und der Weg führt über **Bestand korrigieren**.
 
-**Inventur:** Im Bestand-Tab oben rechts. Für jede Sorte die gezählten
+**Inventur:** Im Kopf des Bestand-Tabs oder unter **Mehr**. Für jede Sorte die gezählten
 **Flaschen** eintragen – vorbelegt ist der aktuelle Stand, wer nichts ändert,
 bestätigt ihn. Jede Abweichung wird als eigene Buchung vom Typ *Inventur*
 festgehalten, statt den Bestand stillschweigend zu überschreiben. So bleibt am
@@ -474,9 +575,12 @@ ohnehin Home-Assistant-Administrator.
 | „Zugriff auf die Kamera abgelehnt" | Kamera-Freigabe in den Website-Einstellungen des Browsers prüfen; im Ingress-Fenster ggf. über `oeffentliche_url` in einem eigenen Tab öffnen |
 | Import meldet „Ungültige Datei: …[n].feld …" | Eintrag Nummer n+1 der genannten Liste ist unvollständig oder hat den falschen Typ; es wurde nichts übernommen |
 | Import meldet „kein gültiges JSON" | Es wurde eine andere Datei als `getraenke.json` gewählt |
-| Daten nach Update weg | Nur wenn das Add-on **deinstalliert** wurde – dabei wird `/data` gelöscht. Vorher immer **Sichern** |
+| Daten nach Update weg | Nur wenn das Add-on **deinstalliert** wurde – dabei wird `/data` gelöscht. Vorher immer **Mehr → Sicherung herunterladen** |
 | Add-on startet nicht, Protokoll meldet „Datenbestand ist beschädigt" | Absicht – so bleibt die Datei reparierbar. Siehe „Kaputte Datei wiederherstellen" |
 | Storno wird abgelehnt | Der Bestand würde negativ; die Ware ist schon ausgebucht. Stattdessen **Bestand korrigieren** |
+| „Rückgängig fehlgeschlagen: …" | Wie beim Storno – meist ist die Ware inzwischen ausgebucht. Die Buchung steht weiter im Verlauf und lässt sich dort prüfen |
+| Einkauf meldet „2 von 5 gebucht. Fehler bei …" | Die gebuchten Zeilen stehen schon auf 0, nur der Rest ist offen. Ursache beheben und erneut **Verbuchen** – es wird nichts doppelt gebucht |
+| „Das Druckfenster wurde vom Browser blockiert" | Pop-ups für die Seite erlauben, oder über **Extern öffnen** in einem eigenen Tab drucken |
 | „Benutzername oder Passwort stimmt nicht" | Konto in den Add-on-Optionen prüfen; nach Änderungen das Add-on **neu starten** |
 | „Zu viele Fehlversuche" | 15 Minuten warten oder das Add-on neu starten |
 | Ständig wieder abgemeldet | `/data/.session-secret` nicht schreibbar – siehe Add-on-Log |

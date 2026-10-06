@@ -1,8 +1,12 @@
 import type {
+  Sorte,
   SorteFormData,
   EventStatus,
   EventPositionTyp,
+  BestandMitSorte,
+  Oberkategorie,
 } from '../../types/getraenke';
+import { gruppenSchluessel } from './useGruppenZustand';
 
 /**
  * Konstanten und reine Hilfsfunktionen der Getränkeseite.
@@ -11,28 +15,6 @@ import type {
  * jedem Tab und jedem Dialog benutzen, ohne dass eine Komponente von der
  * anderen abhängt.
  */
-
-// --- Aufteilung der Seite ---
-
-export type ModalType =
-  | 'none' | 'neueSorte' | 'buchung' | 'bestandKorrektur'
-  | 'event' | 'inventur' | 'oberkategorien';
-
-export type SubTab = 'bestand' | 'einkauf' | 'scan' | 'events' | 'auswertung';
-
-export const SUB_TABS: { id: SubTab; label: string; icon: string }[] = [
-  { id: 'bestand', label: 'Bestand', icon: 'fa-warehouse' },
-  { id: 'einkauf', label: 'Einkauf', icon: 'fa-cart-shopping' },
-  { id: 'scan', label: 'Scannen', icon: 'fa-barcode' },
-  { id: 'events', label: 'Events', icon: 'fa-calendar-days' },
-  { id: 'auswertung', label: 'Auswertung', icon: 'fa-chart-bar' },
-];
-
-export interface BestandKorrekturState {
-  sorteId: number;
-  sorteName: string;
-  lager: number;
-}
 
 // --- Sorten ---
 
@@ -68,6 +50,19 @@ export const leereSorte = (): SorteFormData => ({
   verkaufspreis: '',
   sollBestand: '',
   barcodes: [],
+});
+
+/** Formularstand einer bestehenden Sorte – unverändert, auch ein Soll von 0. */
+export const sorteToFormData = (s: Sorte): SorteFormData => ({
+  name: s.name,
+  kategorie: s.kategorie,
+  oberkategorieId: s.oberkategorieId ?? null,
+  flaschenProKasten: s.flaschenProKasten,
+  warnschwelle: s.warnschwelle,
+  einkaufspreis: s.einkaufspreis,
+  verkaufspreis: s.verkaufspreis,
+  sollBestand: s.sollBestand,
+  barcodes: s.barcodes ?? [],
 });
 
 /** Leeres Feld bleibt leer, statt zu 0 zu werden – sonst kann man nichts offenlassen. */
@@ -144,7 +139,96 @@ export const EVENT_POSITION_LABELS: Record<EventPositionTyp, string> = {
   frei: 'Freier Artikel',
 };
 
+// --- Gruppierung nach Oberkategorie ---
+
+/** Eine Oberkategorie (oder „Einzelne Sorten") mit ihren Zeilen und Summen. */
+export interface SortenGruppe {
+  /** Stabiler Schlüssel – auch für den Klappzustand. */
+  schluessel: string;
+  /** null = Sorten ohne Oberkategorie. */
+  id: number | null;
+  name: string | null;
+  eintraege: BestandMitSorte[];
+  /** Kästen über alle übergebenen Zeilen der Gruppe. */
+  kaesten: number;
+  warnschwelle: number;
+  unterWarnschwelle: boolean;
+}
+
+/**
+ * Bestand nach Oberkategorie geblockt, alphabetisch, eigenständige Sorten
+ * zuletzt. Bestand, Einkauf und Inventur teilen sich diese eine Regel.
+ *
+ * Die Gruppenwarnung wird hier lokal nachgerechnet – nach derselben Regel wie
+ * `gruppeUnterWarnschwelle` im Server –, damit sie nach ±1 sofort stimmt und
+ * nicht erst nach dem nächsten Nachladen.
+ */
+export const gruppiereNachOberkategorie = (
+  eintraege: BestandMitSorte[],
+  oberkategorien: Pick<Oberkategorie, 'id' | 'warnschwelle'>[],
+): SortenGruppe[] => {
+  const schwelleJeGruppe = new Map(oberkategorien.map(g => [g.id, g.warnschwelle]));
+  const gesammelt = new Map<number | null, { name: string | null; eintraege: BestandMitSorte[] }>();
+
+  for (const b of eintraege) {
+    const vorhanden = gesammelt.get(b.oberkategorieId);
+    if (vorhanden) vorhanden.eintraege.push(b);
+    else gesammelt.set(b.oberkategorieId, { name: b.oberkategorieName, eintraege: [b] });
+  }
+
+  return [...gesammelt.entries()]
+    .sort(([, a], [, b]) => {
+      if (a.name === null) return 1;
+      if (b.name === null) return -1;
+      return a.name.localeCompare(b.name, 'de');
+    })
+    .map(([id, gruppe]) => {
+      const kaesten = gruppe.eintraege.reduce((s, b) => s + b.lager / (b.sorte.flaschenProKasten || 1), 0);
+      const warnschwelle = id !== null ? schwelleJeGruppe.get(id) ?? 0 : 0;
+      return {
+        schluessel: gruppenSchluessel(id),
+        id,
+        name: gruppe.name,
+        eintraege: gruppe.eintraege,
+        kaesten,
+        warnschwelle,
+        unterWarnschwelle: warnschwelle > 0 && kaesten < warnschwelle,
+      };
+    });
+};
+
+/** Kopfzeilen gibt es nur, wenn überhaupt eine Oberkategorie im Spiel ist. */
+export const mitKopfzeilen = (gruppen: SortenGruppe[]): boolean => gruppen.some(g => g.id !== null);
+
 // --- Anzeige ---
+
+export { formatDecimal, parseDecimal } from '../../components/ui/zahlen';
+
+/** Ganze Kästen und übrige Flaschen aus dem Flaschenbestand. */
+export const kaestenUndRest = (flaschen: number, fpk: number): { kaesten: number; rest: number } => {
+  if (fpk <= 0) return { kaesten: 0, rest: flaschen };
+  return { kaesten: Math.floor(flaschen / fpk), rest: flaschen % fpk };
+};
+
+/** Kästen mit einer Nachkommastelle: „12,5". */
+export const formatKaesten = (kaesten: number): string =>
+  kaesten.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+export const formatEuro = (betrag: number): string =>
+  betrag.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
+
+/** Heutiges Datum als yyyy-mm-dd in der Ortszeit – toISOString() wäre UTC. */
+export const todayIsoLocal = (): string => {
+  const jetzt = new Date();
+  const zwei = (n: number) => String(n).padStart(2, '0');
+  return `${jetzt.getFullYear()}-${zwei(jetzt.getMonth() + 1)}-${zwei(jetzt.getDate())}`;
+};
+
+/** Kurz für Tabellen: „08.08.26 14:05". */
+export const formatDatumKurz = (datum: string): string =>
+  new Date(datum).toLocaleString('de-DE', {
+    day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit',
+  });
 
 /** Einheitliche, klare Bestandsanzeige: „6 Kästen + 9 Fl" statt mehrdeutigem „6,9K". */
 export const formatBestand = (flaschen: number, fpk: number): string => {
@@ -156,11 +240,6 @@ export const formatBestand = (flaschen: number, fpk: number): string => {
   if (kaesten > 0) return `${kaesten} ${kastenLabel}`;
   return `${rest} Fl`;
 };
-
-export const formatDatum = (datum: string): string =>
-  new Date(datum).toLocaleDateString('de-DE', {
-    day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
-  });
 
 /**
  * Ein reines Tagesdatum („2026-08-08") wird bewusst von Hand zerlegt statt

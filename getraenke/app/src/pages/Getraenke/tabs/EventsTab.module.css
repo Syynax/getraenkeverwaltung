@@ -1,0 +1,193 @@
+.liste {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.eintrag {
+  border-bottom: 1px solid var(--border);
+}
+
+.eintrag:last-child {
+  border-bottom: 0;
+}
+
+.zeile {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+  min-height: var(--row-h);
+  padding: 0 var(--sp-4);
+  background: none;
+  border: 0;
+  color: var(--text);
+  font-size: var(--fs-md);
+  text-align: left;
+  cursor: pointer;
+}
+
+.zeile:hover {
+  background: var(--surface-alt);
+}
+
+.datum {
+  flex: 0 0 5.5rem;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nameErledigt {
+  color: var(--text-2);
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex: none;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+/* Eckiger 8-px-Statusmarker. */
+.marker {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  background: currentColor;
+}
+
+.geplant,
+.erledigt {
+  color: var(--text-3);
+}
+
+.inBearbeitung {
+  color: var(--accent);
+}
+
+.eingekauft {
+  color: var(--success);
+}
+
+.abgesagt {
+  color: var(--danger);
+}
+
+.pos {
+  flex: none;
+  min-width: 3.5rem;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.chevron {
+  flex: none;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+
+.eintragOffen .chevron {
+  transform: rotate(180deg);
+}
+
+.details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-4) var(--sp-3);
+  background: var(--surface-alt);
+  border-top: 1px solid var(--border);
+}
+
+.meta {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.notiz {
+  margin: 0;
+  font-size: var(--fs-sm);
+  white-space: pre-line;
+}
+
+.positionen {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.positionen li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  min-height: 32px;
+  padding: var(--sp-1) var(--sp-3);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-sm);
+}
+
+.positionen li:last-child {
+  border-bottom: 0;
+}
+
+.artikel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.artikel small {
+  color: var(--text-3);
+}
+
+.menge {
+  flex: none;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.aktionen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+/* bp: 768 – Handy: Status nur als Marker, das Wort steht aufgeklappt */
+@media not all and (min-width: 768px) {
+  .zeile {
+    gap: var(--sp-2);
+    padding: 0 var(--sp-3);
+  }
+
+  .statusLabel {
+    display: none;
+  }
+
+  .datum {
+    flex-basis: 4.25rem;
+  }
+
+  .details {
+    padding: var(--sp-2) var(--sp-3) var(--sp-3);
+  }
+}

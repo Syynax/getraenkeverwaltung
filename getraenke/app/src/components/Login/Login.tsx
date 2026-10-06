@@ -1,14 +1,17 @@
 import { useState } from 'react';
 import { login } from '../../services/api';
+import { Button, Field, InlineNotice } from '../ui';
 import styles from './Login.module.css';
 
 interface LoginProps {
   titel: string;
   untertitel: string;
+  /** Hinweis von aussen, etwa „Sitzung abgelaufen". */
+  hinweis?: string | null;
   onAngemeldet: (benutzer: string) => void;
 }
 
-export const Login: React.FC<LoginProps> = ({ titel, untertitel, onAngemeldet }) => {
+export const Login: React.FC<LoginProps> = ({ titel, untertitel, hinweis, onAngemeldet }) => {
   const [name, setName] = useState('');
   const [passwort, setPasswort] = useState('');
   const [fehler, setFehler] = useState<string | null>(null);
@@ -33,24 +36,19 @@ export const Login: React.FC<LoginProps> = ({ titel, untertitel, onAngemeldet })
 
   return (
     <div className={styles.wrap}>
-      <form className={styles.card} onSubmit={absenden}>
-        <div className={styles.brand}>
+      <form className={styles.panel} onSubmit={absenden}>
+        <div className={styles.kopf}>
           <i className="fas fa-bottle-water" aria-hidden="true"></i>
-          <div style={{ minWidth: 0 }}>
+          <div className={styles.kopfText}>
             <h1 className={styles.titel}>{titel}</h1>
             {untertitel && <p className={styles.untertitel}>{untertitel}</p>}
           </div>
         </div>
 
-        {fehler && (
-          <div className={styles.fehler} role="alert">
-            <i className="fas fa-circle-exclamation" aria-hidden="true"></i>
-            <span>{fehler}</span>
-          </div>
-        )}
+        {hinweis && !fehler && <InlineNotice tone="info">{hinweis}</InlineNotice>}
+        {fehler && <InlineNotice tone="error">{fehler}</InlineNotice>}
 
-        <div className={styles.feld}>
-          <label htmlFor="login-name">Benutzername</label>
+        <Field label="Benutzername" htmlFor="login-name">
           <input
             id="login-name"
             type="text"
@@ -60,10 +58,9 @@ export const Login: React.FC<LoginProps> = ({ titel, untertitel, onAngemeldet })
             autoFocus
             required
           />
-        </div>
+        </Field>
 
-        <div className={styles.feld}>
-          <label htmlFor="login-passwort">Passwort</label>
+        <Field label="Passwort" htmlFor="login-passwort">
           <input
             id="login-passwort"
             type="password"
@@ -72,12 +69,18 @@ export const Login: React.FC<LoginProps> = ({ titel, untertitel, onAngemeldet })
             autoComplete="current-password"
             required
           />
-        </div>
+        </Field>
 
-        <button type="submit" className={styles.btn} disabled={busy || !name.trim() || !passwort}>
-          <i className={`fas ${busy ? 'fa-spinner fa-spin' : 'fa-right-to-bracket'}`} aria-hidden="true"></i>
+        <Button
+          type="submit"
+          variant="primary"
+          block
+          icon="fa-right-to-bracket"
+          busy={busy}
+          disabled={!name.trim() || !passwort}
+        >
           {busy ? 'Anmelden …' : 'Anmelden'}
-        </button>
+        </Button>
 
         <p className={styles.hinweis}>
           Benutzer werden in den Add-on-Optionen in Home&nbsp;Assistant gepflegt.

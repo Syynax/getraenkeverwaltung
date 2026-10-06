@@ -1,0 +1,28 @@
+.nameZeile {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.marker {
+  flex: none;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.rest {
+  font-size: var(--fs-xs);
+}
+
+.soll {
+  color: var(--text-2);
+  font-weight: 400;
+}
+
+.gruppeWarn {
+  color: var(--danger);
+  font-weight: 600;
+}

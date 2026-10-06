@@ -23,6 +23,7 @@ import type {
   Oberkategorie,
   OberkategorieMitBestand,
   OberkategorieFormData,
+  StornoErgebnis,
 } from '../types/getraenke';
 
 /**
@@ -88,7 +89,14 @@ api.interceptors.response.use(
       setToken(null);
       window.dispatchEvent(new CustomEvent(ABGEMELDET_EVENT));
     }
-    const message = error?.response?.data?.error;
+    const data = error?.response?.data;
+    const message = data?.error;
+    // Validierungsfehler tragen die eigentliche Meldung in details[0].message –
+    // „Validierungsfehler" allein hilft niemandem weiter.
+    const detail = data?.details?.[0]?.message;
+    if (message === 'Validierungsfehler' && typeof detail === 'string' && detail) {
+      return Promise.reject(new Error(detail));
+    }
     if (typeof message === 'string' && message) {
       return Promise.reject(new Error(message));
     }
@@ -144,8 +152,10 @@ export const getBuchungen = async (sorteId?: number, limit?: number, signal?: Ab
   return response.data;
 };
 
-export const storniereBuchung = async (id: number): Promise<void> => {
-  await api.post(`/getraenke/buchungen/${id}/stornieren`);
+/** Liefert die stornierte Buchung und den neuen Bestand der Sorte. */
+export const storniereBuchung = async (id: number): Promise<StornoErgebnis> => {
+  const response = await api.post<StornoErgebnis>(`/getraenke/buchungen/${id}/stornieren`);
+  return response.data;
 };
 
 // --- Inventur ---

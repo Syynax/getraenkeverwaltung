@@ -1,5 +1,9 @@
-import { useState, useEffect, useCallback } from 'react';
-import type { Sorte, BestandMitSorte, Buchung, SorteFormData, BuchungFormData, BesonderesEvent, BesonderesEventFormData, Einkaufsliste, VerbrauchsStatistik, Kassenbericht, InventurZeile, InventurErgebnis, OberkategorieMitBestand, OberkategorieFormData } from '../types/getraenke';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import type {
+  Sorte, Bestand, BestandMitSorte, Buchung, BuchungMitName, SorteFormData, BuchungFormData,
+  BesonderesEvent, BesonderesEventFormData, Einkaufsliste, VerbrauchsStatistik, Kassenbericht,
+  InventurZeile, InventurErgebnis, OberkategorieMitBestand, OberkategorieFormData,
+} from '../types/getraenke';
 import {
   getSorten,
   createSorte as apiCreateSorte,
@@ -25,23 +29,32 @@ import {
 } from '../services/api';
 
 /**
- * Gezielt nachladen statt alles.
+ * Die Datenquelle der Getränkeseite – gezielt statt alles.
  *
- * Vorher zog jede Buchung acht Endpunkte nach – ein Klick auf „+1 Kasten" ergab
- * neun Anfragen. Jede Mutation nennt jetzt, was sie tatsächlich verändert hat:
- * ein Einkauf rührt keine Events an, ein Event keinen Bestand.
+ * Eine Buchung patcht den Bestand aus der Antwort, stellt die Buchung vorn in
+ * den Verlauf und lädt nur Einkaufsliste und Gruppen nach – entprellt, damit
+ * fünf schnelle Klicks nicht fünfmal nachladen. Statistik und Kassenbericht
+ * lesen das ganze Archiv; sie werden nur als veraltet markiert und erst
+ * geladen, wenn die Auswertung tatsächlich offen ist.
  */
-const TEILE = ['sorten', 'bestand', 'buchungen', 'einkauf', 'events', 'statistik', 'kasse', 'gruppen'] as const;
-type Teil = (typeof TEILE)[number];
+const TEILE = ['sorten', 'bestand', 'buchungen', 'einkauf', 'events', 'gruppen', 'statistik', 'kasse'] as const;
+export type Teil = (typeof TEILE)[number];
 
-/** Eine Buchung berührt Zahlen, Verlauf, Bedarf und Kasse. */
-const NACH_BUCHUNG: readonly Teil[] = ['bestand', 'buchungen', 'einkauf', 'statistik', 'kasse', 'gruppen'];
-/** Bestand direkt gesetzt – ohne Buchung, also ohne Verlauf und ohne Kasse. */
-const NACH_BESTAND: readonly Teil[] = ['bestand', 'einkauf', 'gruppen'];
-/** Sorten und Gruppen sind Stammdaten und verschieben damit den Bedarf. */
+/** Beim Start – ohne Statistik und Kasse. */
+const START: readonly Teil[] = ['sorten', 'bestand', 'buchungen', 'einkauf', 'events', 'gruppen'];
+/** Stammdaten verschieben Bedarf und Gruppen. */
 const NACH_STAMMDATEN: readonly Teil[] = ['sorten', 'bestand', 'einkauf', 'gruppen'];
-/** Events hängen an nichts anderem. */
-const NACH_EVENT: readonly Teil[] = ['events'];
+/** Was eine Buchung neben dem gepatchten Bestand noch verändert. */
+const NACH_BUCHUNG: readonly Teil[] = ['einkauf', 'gruppen'];
+
+const BUCHUNGEN_LIMIT = 50;
+const ENTPRELLUNG_MS = 400;
+
+const istAbbruch = (err: unknown): boolean =>
+  err instanceof Error && (err.name === 'CanceledError' || err.name === 'AbortError');
+
+const fehlerText = (err: unknown, rueckfall: string): string =>
+  err instanceof Error && err.message ? err.message : rueckfall;
 
 export interface EinkaufBuchung {
   sorteId: number;
@@ -49,39 +62,10 @@ export interface EinkaufBuchung {
   einkaufspreis?: number;
 }
 
-interface UseGetraenkeReturn {
-  sorten: Sorte[];
-  bestand: BestandMitSorte[];
-  buchungen: (Buchung & { sorteName: string })[];
-  einkaufsliste: Einkaufsliste;
-  oberkategorien: OberkategorieMitBestand[];
-  events: BesonderesEvent[];
-  statistik: VerbrauchsStatistik | null;
-  kassenbericht: Kassenbericht | null;
-  loading: boolean;
-  error: string | null;
-  refetch: () => Promise<void>;
-  createSorte: (data: SorteFormData) => Promise<void>;
-  updateSorte: (id: number, data: SorteFormData) => Promise<void>;
-  deleteSorte: (id: number) => Promise<void>;
-  setBestand: (sorteId: number, lager: number) => Promise<void>;
-  buchen: (data: BuchungFormData) => Promise<void>;
-  stornieren: (id: number) => Promise<void>;
-  inventur: (zaehlung: InventurZeile[], notiz?: string) => Promise<InventurErgebnis>;
-  verbucheEinkauf: (items: EinkaufBuchung[]) => Promise<void>;
-  createEvent: (data: BesonderesEventFormData) => Promise<void>;
-  updateEvent: (id: number, data: BesonderesEventFormData) => Promise<void>;
-  deleteEvent: (id: number) => Promise<void>;
-  createOberkategorie: (data: OberkategorieFormData) => Promise<void>;
-  updateOberkategorie: (id: number, data: OberkategorieFormData) => Promise<void>;
-  /** Gibt zurück, wie viele Sorten dabei aus der Gruppe gelöst wurden. */
-  deleteOberkategorie: (id: number) => Promise<number>;
-}
-
-export const useGetraenke = (): UseGetraenkeReturn => {
+export const useGetraenke = () => {
   const [sorten, setSorten] = useState<Sorte[]>([]);
   const [bestand, setBestandState] = useState<BestandMitSorte[]>([]);
-  const [buchungen, setBuchungen] = useState<(Buchung & { sorteName: string })[]>([]);
+  const [buchungen, setBuchungen] = useState<BuchungMitName[]>([]);
   const [einkaufsliste, setEinkaufsliste] = useState<Einkaufsliste>({ sorten: [], gruppen: [] });
   const [oberkategorien, setOberkategorien] = useState<OberkategorieMitBestand[]>([]);
   const [events, setEvents] = useState<BesonderesEvent[]>([]);
@@ -89,137 +73,268 @@ export const useGetraenke = (): UseGetraenkeReturn => {
   const [kassenbericht, setKassenbericht] = useState<Kassenbericht | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  /** Statistik/Kasse passen nicht mehr zu den Buchungen – beim nächsten Blick neu laden. */
+  const [auswertungStale, setAuswertungStale] = useState(true);
+  const [auswertungLaedt, setAuswertungLaedt] = useState(false);
+  const [auswertungFehler, setAuswertungFehler] = useState<string | null>(null);
 
-  const fetchAll = useCallback(async (
-    signal?: AbortSignal,
-    silent = false,
-    teile: readonly Teil[] = TEILE,
-  ) => {
-    const gefragt = new Set<Teil>(teile);
-    try {
-      if (!silent) setLoading(true);
-      setError(null);
+  // Sortennamen für frisch gebuchte Zeilen – ohne die Callbacks neu zu bauen.
+  const sortenRef = useRef(sorten);
+  useEffect(() => { sortenRef.current = sorten; }, [sorten]);
 
-      await Promise.all([
-        gefragt.has('sorten') ? getSorten(signal).then(setSorten) : null,
-        gefragt.has('bestand') ? getBestand(signal).then(setBestandState) : null,
-        gefragt.has('buchungen') ? getBuchungen(undefined, 50, signal).then(setBuchungen) : null,
-        gefragt.has('einkauf') ? getEinkaufsliste(signal).then(setEinkaufsliste) : null,
-        gefragt.has('events') ? getEvents(signal).then(setEvents) : null,
-        gefragt.has('statistik') ? getVerbrauchsstatistik(signal).then(setStatistik) : null,
-        gefragt.has('kasse') ? getKassenbericht(signal).then(setKassenbericht) : null,
-        gefragt.has('gruppen') ? getOberkategorien(signal).then(setOberkategorien) : null,
-      ]);
-    } catch (err) {
-      if (err instanceof Error && err.name === 'CanceledError') return;
-      setError(err instanceof Error ? err.message : 'Fehler beim Laden der Getränkedaten');
-    } finally {
-      setLoading(false);
+  // Je Teil eine laufende Anfrage und ein Zähler: Eine überholte Antwort
+  // darf eine neuere nicht überschreiben.
+  const generation = useRef<Record<string, number>>({});
+  const laufend = useRef<Record<string, AbortController | undefined>>({});
+
+  const ladeTeil = useCallback(async (teil: Teil): Promise<void> => {
+    laufend.current[teil]?.abort();
+    const controller = new AbortController();
+    laufend.current[teil] = controller;
+    const gen = (generation.current[teil] ?? 0) + 1;
+    generation.current[teil] = gen;
+    const aktuell = () => generation.current[teil] === gen;
+    const { signal } = controller;
+
+    switch (teil) {
+      case 'sorten': { const d = await getSorten(signal); if (aktuell()) setSorten(d); break; }
+      case 'bestand': { const d = await getBestand(signal); if (aktuell()) setBestandState(d); break; }
+      case 'buchungen': { const d = await getBuchungen(undefined, BUCHUNGEN_LIMIT, signal); if (aktuell()) setBuchungen(d); break; }
+      case 'einkauf': { const d = await getEinkaufsliste(signal); if (aktuell()) setEinkaufsliste(d); break; }
+      case 'events': { const d = await getEvents(signal); if (aktuell()) setEvents(d); break; }
+      case 'gruppen': { const d = await getOberkategorien(signal); if (aktuell()) setOberkategorien(d); break; }
+      case 'statistik': { const d = await getVerbrauchsstatistik(signal); if (aktuell()) setStatistik(d); break; }
+      case 'kasse': { const d = await getKassenbericht(signal); if (aktuell()) setKassenbericht(d); break; }
     }
   }, []);
 
+  /**
+   * Im Hintergrund nachladen. Wirft nie – ein gescheitertes Nachladen lässt
+   * die angezeigten Daten stehen. Gibt zurück, ob alles frisch angekommen ist.
+   */
+  const refresh = useCallback(async (teile: readonly Teil[]): Promise<boolean> => {
+    const ergebnisse = await Promise.allSettled(teile.map(ladeTeil));
+    return ergebnisse.every(e => e.status === 'fulfilled' || istAbbruch(e.reason));
+  }, [ladeTeil]);
+
+  const nachladenTimer = useRef<number | undefined>(undefined);
+  const planeNachladen = useCallback(() => {
+    window.clearTimeout(nachladenTimer.current);
+    nachladenTimer.current = window.setTimeout(() => { void refresh(NACH_BUCHUNG); }, ENTPRELLUNG_MS);
+  }, [refresh]);
+
+  // --- Erstes Laden (und „Erneut laden" nach einem Fehler) ---
+
+  const ladeLauf = useRef(0);
+  const neuLaden = useCallback(async () => {
+    const lauf = ++ladeLauf.current;
+    setLoading(true);
+    setError(null);
+    try {
+      await Promise.all(START.map(ladeTeil));
+    } catch (err) {
+      if (!istAbbruch(err) && lauf === ladeLauf.current) {
+        setError(fehlerText(err, 'Fehler beim Laden der Getränkedaten'));
+      }
+    } finally {
+      if (lauf === ladeLauf.current) setLoading(false);
+    }
+    setAuswertungStale(true);
+  }, [ladeTeil]);
+
   useEffect(() => {
-    const controller = new AbortController();
-    fetchAll(controller.signal);
-    return () => controller.abort();
-  }, [fetchAll]);
+    void neuLaden();
+    const offen = laufend.current;
+    return () => {
+      window.clearTimeout(nachladenTimer.current);
+      Object.values(offen).forEach(c => c?.abort());
+    };
+  }, [neuLaden]);
+
+  // Mehrere Geräte: Wer zurück in den Tab kommt, sieht den aktuellen Stand.
+  useEffect(() => {
+    const sichtbar = () => {
+      if (document.visibilityState !== 'visible') return;
+      void refresh(['bestand', 'einkauf', 'gruppen', 'buchungen']);
+      setAuswertungStale(true);
+    };
+    document.addEventListener('visibilitychange', sichtbar);
+    return () => document.removeEventListener('visibilitychange', sichtbar);
+  }, [refresh]);
+
+  // --- Auswertung (lazy) ---
+
+  const auswertungLauf = useRef(0);
+  const loadAuswertung = useCallback(async () => {
+    const lauf = ++auswertungLauf.current;
+    setAuswertungStale(false);
+    setAuswertungLaedt(true);
+    setAuswertungFehler(null);
+    try {
+      await Promise.all([ladeTeil('statistik'), ladeTeil('kasse')]);
+    } catch (err) {
+      if (!istAbbruch(err) && lauf === auswertungLauf.current) {
+        setAuswertungFehler(fehlerText(err, 'Auswertung konnte nicht geladen werden.'));
+      }
+    } finally {
+      if (lauf === auswertungLauf.current) setAuswertungLaedt(false);
+    }
+  }, [ladeTeil]);
+
+  // --- Lokale Patches aus den Antworten ---
+
+  const patchBestand = useCallback((neu: Bestand) => {
+    setBestandState(prev => prev.map(b => {
+      if (b.sorte.id !== neu.sorteId) return b;
+      // Dieselbe Regel wie unterWarnschwelle() im Server.
+      const kaesten = neu.lager / (b.sorte.flaschenProKasten > 0 ? b.sorte.flaschenProKasten : 1);
+      return { ...b, lager: neu.lager, gesamt: neu.lager, unterWarnschwelle: kaesten < b.sorte.warnschwelle };
+    }));
+  }, []);
+
+  const mitName = (b: Buchung): BuchungMitName => ({
+    ...b,
+    sorteName: sortenRef.current.find(s => s.id === b.sorteId)?.name ?? 'Unbekannt',
+  });
+
+  const vornAnstellen = useCallback((b: BuchungMitName) => {
+    setBuchungen(prev => [b, ...prev.filter(x => x.id !== b.id)].slice(0, BUCHUNGEN_LIMIT));
+  }, []);
+
+  // --- Buchungen ---
+
+  /** Bucht, patcht sofort und löst auf, bevor nachgeladen wird. Gibt die Buchung zurück. */
+  const buchen = useCallback(async (data: BuchungFormData): Promise<BuchungMitName> => {
+    const res = await apiCreateBuchung(data);
+    patchBestand(res.bestand);
+    const buchung = mitName(res.buchung);
+    vornAnstellen(buchung);
+    setAuswertungStale(true);
+    planeNachladen();
+    return buchung;
+  }, [patchBestand, vornAnstellen, planeNachladen]);
+
+  const stornieren = useCallback(async (id: number): Promise<void> => {
+    const res = await storniereBuchung(id);
+    patchBestand(res.bestand);
+    setBuchungen(prev => prev.map(b => (b.id === res.buchung.id ? { ...b, ...res.buchung } : b)));
+    setAuswertungStale(true);
+    planeNachladen();
+  }, [patchBestand, planeNachladen]);
+
+  /** Bestand direkt setzen – ohne Buchung, also ohne Wirkung auf die Kasse. */
+  const setBestand = useCallback(async (sorteId: number, lager: number) => {
+    const neu = await apiSetBestand(sorteId, { lager });
+    patchBestand(neu);
+    planeNachladen();
+  }, [patchBestand, planeNachladen]);
+
+  const inventur = useCallback(async (zaehlung: InventurZeile[], notiz?: string): Promise<InventurErgebnis> => {
+    const ergebnis = await bucheInventur(zaehlung, notiz);
+    setAuswertungStale(true);
+    await refresh(['bestand', 'buchungen', 'einkauf', 'gruppen']);
+    return ergebnis;
+  }, [refresh]);
+
+  /**
+   * Einkauf verbuchen. Es gibt keinen Sammel-Endpunkt – gebucht wird Zeile für
+   * Zeile. Jede gebuchte Zeile meldet sich über `onGebucht`, damit sie aus dem
+   * Entwurf verschwindet: Scheitert die dritte von fünf, stehen nur noch die
+   * drei offenen im Einkauf, und ein zweiter Versuch bucht nichts doppelt.
+   *
+   * Gibt zurück, ob die Einkaufsliste danach frisch geladen ist.
+   */
+  const verbucheEinkauf = useCallback(async (
+    items: EinkaufBuchung[],
+    onGebucht: (sorteId: number) => void,
+  ): Promise<boolean> => {
+    const zuBuchen = items.filter(i => i.menge > 0);
+    let gebucht = 0;
+    let fehler: Error | null = null;
+
+    for (const item of zuBuchen) {
+      try {
+        const res = await apiCreateBuchung({
+          sorteId: item.sorteId,
+          typ: 'eingang',
+          menge: item.menge,
+          standort: 'lager',
+          einkaufspreis: item.einkaufspreis,
+          notiz: 'Einkauf',
+        });
+        patchBestand(res.bestand);
+        vornAnstellen(mitName(res.buchung));
+        onGebucht(item.sorteId);
+        gebucht += 1;
+      } catch (err) {
+        const name = sortenRef.current.find(s => s.id === item.sorteId)?.name ?? `Sorte ${item.sorteId}`;
+        fehler = new Error(
+          `${gebucht} von ${zuBuchen.length} gebucht. Fehler bei ${name}: ${fehlerText(err, 'unbekannter Fehler')}. `
+          + 'Die übrigen Zeilen stehen noch im Einkauf.',
+        );
+        break;
+      }
+    }
+
+    if (gebucht > 0) setAuswertungStale(true);
+    // Der Server trägt den Einkaufspreis auf der Sorte nach – daher auch Sorten und Bestand.
+    const frisch = await refresh(['sorten', 'bestand', 'einkauf', 'gruppen']);
+    if (fehler) throw fehler;
+    return frisch;
+  }, [patchBestand, vornAnstellen, refresh]);
+
+  // --- Stammdaten ---
 
   const createSorte = useCallback(async (data: SorteFormData) => {
     await apiCreateSorte(data);
-    await fetchAll(undefined, true, NACH_STAMMDATEN);
-  }, [fetchAll]);
+    await refresh(NACH_STAMMDATEN);
+  }, [refresh]);
 
   const updateSorte = useCallback(async (id: number, data: SorteFormData) => {
     await apiUpdateSorte(id, data);
-    await fetchAll(undefined, true, NACH_STAMMDATEN);
-  }, [fetchAll]);
+    setAuswertungStale(true);
+    // Ein neuer Name soll auch im Verlauf stehen.
+    await refresh([...NACH_STAMMDATEN, 'buchungen']);
+  }, [refresh]);
 
   const deleteSorte = useCallback(async (id: number) => {
     await apiDeleteSorte(id);
-    await fetchAll(undefined, true, NACH_STAMMDATEN);
-  }, [fetchAll]);
-
-  const setBestand = useCallback(async (sorteId: number, lager: number) => {
-    await apiSetBestand(sorteId, { lager });
-    await fetchAll(undefined, true, NACH_BESTAND);
-  }, [fetchAll]);
-
-  const buchen = useCallback(async (data: BuchungFormData) => {
-    const { bestand: neu } = await apiCreateBuchung(data);
-    // Betroffene Sorte sofort aktualisieren (kein Flackern, kein Vollbild-Spinner).
-    setBestandState(prev => prev.map(b => {
-      if (b.sorte.id !== neu.sorteId) return b;
-      const gesamtKaesten = neu.lager / b.sorte.flaschenProKasten;
-      return {
-        ...b,
-        lager: neu.lager,
-        gesamt: neu.lager,
-        unterWarnschwelle: gesamtKaesten < b.sorte.warnschwelle,
-      };
-    }));
-    // Buchungen/Einkaufsliste/Statistik im Hintergrund nachziehen (ohne Spinner).
-    await fetchAll(undefined, true, NACH_BUCHUNG);
-  }, [fetchAll]);
+    await refresh(NACH_STAMMDATEN);
+  }, [refresh]);
 
   const createOberkategorie = useCallback(async (data: OberkategorieFormData) => {
     await apiCreateOberkategorie(data);
-    await fetchAll(undefined, true, NACH_STAMMDATEN);
-  }, [fetchAll]);
+    await refresh(NACH_STAMMDATEN);
+  }, [refresh]);
 
   const updateOberkategorie = useCallback(async (id: number, data: OberkategorieFormData) => {
     await apiUpdateOberkategorie(id, data);
-    await fetchAll(undefined, true, NACH_STAMMDATEN);
-  }, [fetchAll]);
+    await refresh(NACH_STAMMDATEN);
+  }, [refresh]);
 
-  const deleteOberkategorie = useCallback(async (id: number) => {
+  /** Gibt zurück, wie viele Sorten dabei aus der Gruppe gelöst wurden. */
+  const deleteOberkategorie = useCallback(async (id: number): Promise<number> => {
     const { geloesteSorten } = await apiDeleteOberkategorie(id);
-    await fetchAll(undefined, true, NACH_STAMMDATEN);
+    await refresh(NACH_STAMMDATEN);
     return geloesteSorten;
-  }, [fetchAll]);
+  }, [refresh]);
 
-  const stornieren = useCallback(async (id: number) => {
-    await storniereBuchung(id);
-    // Storno berührt Bestand, Verlauf und Kasse – alles frisch holen.
-    await fetchAll(undefined, true, NACH_BUCHUNG);
-  }, [fetchAll]);
-
-  const inventur = useCallback(async (zaehlung: InventurZeile[], notiz?: string) => {
-    const ergebnis = await bucheInventur(zaehlung, notiz);
-    await fetchAll(undefined, true, NACH_BUCHUNG);
-    return ergebnis;
-  }, [fetchAll]);
-
-  // Mehrere Lager-Eingänge auf einmal verbuchen (Einkauf), je mit eigenem
-  // Einkaufspreis. Danach nur ein stiller Refetch.
-  const verbucheEinkauf = useCallback(async (items: EinkaufBuchung[]) => {
-    for (const item of items) {
-      if (item.menge <= 0) continue;
-      await apiCreateBuchung({
-        sorteId: item.sorteId,
-        typ: 'eingang',
-        menge: item.menge,
-        standort: 'lager',
-        einkaufspreis: item.einkaufspreis,
-        notiz: 'Einkauf',
-      });
-    }
-    await fetchAll(undefined, true, NACH_BUCHUNG);
-  }, [fetchAll]);
+  // --- Events: die Antworten reichen, kein Nachladen ---
 
   const createEvent = useCallback(async (data: BesonderesEventFormData) => {
-    await apiCreateEvent(data);
-    await fetchAll(undefined, true, NACH_EVENT);
-  }, [fetchAll]);
+    const neu = await apiCreateEvent(data);
+    setEvents(prev => [...prev, neu]);
+  }, []);
 
   const updateEvent = useCallback(async (id: number, data: BesonderesEventFormData) => {
-    await apiUpdateEvent(id, data);
-    await fetchAll(undefined, true, NACH_EVENT);
-  }, [fetchAll]);
+    const neu = await apiUpdateEvent(id, data);
+    setEvents(prev => prev.map(e => (e.id === id ? neu : e)));
+  }, []);
 
   const deleteEvent = useCallback(async (id: number) => {
     await apiDeleteEvent(id);
-    await fetchAll(undefined, true, NACH_EVENT);
-  }, [fetchAll]);
+    setEvents(prev => prev.filter(e => e.id !== id));
+  }, []);
 
   return {
     sorten,
@@ -232,7 +347,12 @@ export const useGetraenke = (): UseGetraenkeReturn => {
     kassenbericht,
     loading,
     error,
-    refetch: fetchAll,
+    auswertungStale,
+    auswertungLaedt,
+    auswertungFehler,
+    neuLaden,
+    refresh,
+    loadAuswertung,
     createSorte,
     updateSorte,
     deleteSorte,
@@ -249,3 +369,5 @@ export const useGetraenke = (): UseGetraenkeReturn => {
     deleteOberkategorie,
   };
 };
+
+export type GetraenkeDaten = ReturnType<typeof useGetraenke>;

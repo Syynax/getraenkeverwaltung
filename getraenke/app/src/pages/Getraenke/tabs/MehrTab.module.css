@@ -1,0 +1,95 @@
+.gruppe {
+  margin-bottom: var(--sp-4);
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.titel {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-4) var(--sp-1);
+  background: var(--bg);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.zeile,
+.einstellung {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+  min-height: var(--row-h);
+  padding: var(--sp-1) var(--sp-4);
+  background: var(--surface);
+  border: 0;
+  border-top: 1px solid var(--border);
+  color: var(--text);
+  font-size: var(--fs-md);
+  text-align: left;
+  text-decoration: none;
+}
+
+.titel + .zeile,
+.titel + .einstellung,
+.gruppe > .zeile:first-child {
+  border-top: 0;
+}
+
+.zeile {
+  cursor: pointer;
+}
+
+.zeile:hover:not(:disabled) {
+  background: var(--surface-alt);
+}
+
+.icon {
+  width: 20px;
+  color: var(--accent);
+  text-align: center;
+  flex: none;
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.zweite {
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+}
+
+.url {
+  overflow-wrap: anywhere;
+}
+
+.pfeil {
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  flex: none;
+}
+
+.versteckt {
+  display: none;
+}
+
+.fuss {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-4);
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+
+/* bp: 768 */
+@media (min-width: 768px) {
+  .nurHandy {
+    display: none;
+  }
+}

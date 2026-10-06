@@ -1,0 +1,280 @@
+.modus {
+  padding: 0 var(--sp-4) var(--sp-3);
+}
+
+.modusText {
+  margin: var(--sp-1) 0 0;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+}
+
+.offenZahl {
+  color: var(--accent);
+}
+
+.raster {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: 0 var(--sp-4);
+}
+
+.spalte {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.text {
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+/* --- Kamera --- */
+.kamera {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  max-height: 45vh;
+  background: var(--video-bg);
+  overflow: hidden;
+}
+
+.video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.kameraAus {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  color: var(--on-accent);
+  font-size: var(--fs-sm);
+}
+
+/* Eckiges Fadenkreuz in der Bildmitte. */
+.fadenkreuz {
+  position: absolute;
+  left: 15%;
+  right: 15%;
+  top: 35%;
+  bottom: 35%;
+  border: 2px solid var(--accent);
+  pointer-events: none;
+}
+
+.formZeile {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.manuellFeld {
+  flex: 1;
+  min-width: 0;
+}
+
+/* --- Kopplung --- */
+.koppelCode {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+}
+
+/* Die einzige grosse Schrift der App. */
+.koppelCode strong {
+  color: var(--text);
+  font-size: 2rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.25em;
+}
+
+.koppelEingabe {
+  width: 9rem;
+  flex: none;
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.2em;
+  text-align: center;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.verbunden {
+  color: var(--success);
+}
+
+.liste {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.liste li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 32px;
+  padding: 0 var(--sp-3);
+  border-bottom: 1px solid var(--border);
+  font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+  font-size: var(--fs-sm);
+}
+
+.liste li:last-child {
+  border-bottom: 0;
+}
+
+.listeFehler {
+  color: var(--danger);
+}
+
+/* --- Unbekannte Codes --- */
+.offen {
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.offenKopf {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  min-height: 32px;
+  padding: 0 var(--sp-3);
+  background: var(--surface-alt);
+  border-bottom: 1px solid var(--border-strong);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.offenKopf i {
+  color: var(--accent);
+}
+
+.offenListe {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Handy zweizeilig: Code · Produkt · ×, darunter Auswahl · Zuordnen · +. */
+.offenZeile {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'code produkt weg'
+    'wahl wahl wahl';
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.offenZeile:last-child {
+  border-bottom: 0;
+}
+
+.offenCode {
+  grid-area: code;
+  font-size: var(--fs-sm);
+}
+
+.offenProdukt {
+  grid-area: produkt;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-sm);
+}
+
+.offenZuordnung {
+  grid-area: wahl;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.offenZuordnung select {
+  flex: 1;
+  min-width: 0;
+}
+
+.offenWeg {
+  grid-area: weg;
+}
+
+.leise {
+  color: var(--text-2);
+}
+
+.quelle {
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+
+/* bp: 768 */
+@media not all and (min-width: 768px) {
+  .modus,
+  .raster {
+    padding-left: var(--sp-3);
+    padding-right: var(--sp-3);
+  }
+}
+
+/* bp: 768 – Desktop: Kamera links (max. 480 px), Liste rechts, je Code eine Zeile */
+@media (min-width: 768px) {
+  .rasterZweispaltig {
+    display: grid;
+    grid-template-columns: minmax(0, 480px) minmax(0, 1fr);
+    align-items: start;
+    gap: var(--sp-5);
+  }
+
+  .spalte {
+    max-width: 480px;
+  }
+
+  /* Eine Zeile je Code; wird die Spalte zu schmal, bricht sie von selbst um. */
+  .offenZeile {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .offenCode {
+    flex: 0 0 9.5rem;
+  }
+
+  .offenProdukt {
+    flex: 1 1 8rem;
+  }
+
+  .offenZuordnung {
+    flex: 1 1 18rem;
+  }
+}

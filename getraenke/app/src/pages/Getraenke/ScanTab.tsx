@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import type { Sorte, ProduktInfo } from '../../types/getraenke';
 import type { ScanKopplung } from '../../hooks/useScanKopplung';
 import { tritteScanSitzungBei, meldeScan } from '../../services/api';
-import styles from './Getraenke.module.css';
+import { Button, InlineNotice, Segmented, ViewHeader, cx } from '../../components/ui';
+import { ScanOffeneCodes } from './tabs/ScanOffeneCodes';
+import styles from './ScanTab.module.css';
 
 /** Kurze Rückmeldung zur letzten Buchung. */
 export interface ScanFeedback {
@@ -366,279 +368,202 @@ export const ScanTab: React.FC<ScanTabProps> = ({
   };
 
   const scannerSichtbar = modus === 'direkt' || (modus === 'senden' && sendeSitzungId !== null);
+  const offenSichtbar = modus !== 'senden' && offeneCodes.length > 0;
 
   return (
-    <div className={styles.tableCard}>
-      <h3><i className="fas fa-barcode" style={{ marginRight: '0.5rem' }}></i>Per Scan einlagern</h3>
-      <p className={styles.sectionSubtext} style={{ marginBottom: '1rem' }}>{MODUS_TEXT[modus]}</p>
+    <>
+      <ViewHeader title="Scannen" meta="1 Scan = 1 Kasten" />
 
-      <div className={styles.scanModi}>
-        {MODI.map(m => (
-          <button
-            key={m.id}
-            className={`${styles.scanModus} ${modus === m.id ? styles.scanModusAktiv : ''}`}
-            onClick={() => setModus(m.id)}
-          >
-            <i className={`fas ${m.icon}`}></i> {m.label}
-          </button>
-        ))}
+      <div className={styles.modus}>
+        <Segmented<ScanModus>
+          label="Scan-Modus"
+          block
+          iconsNurDesktop
+          value={modus}
+          onChange={setModus}
+          options={MODI.map(m => ({ value: m.id, label: m.label, icon: m.icon }))}
+        />
+        <p className={styles.modusText}>
+          {MODUS_TEXT[modus]}
+          {offenSichtbar && <strong className={styles.offenZahl}> · {offeneCodes.length} offen</strong>}
+        </p>
       </div>
 
-      {/* Rückmeldung der Buchung – nur auf dem buchenden Gerät. */}
-      {modus !== 'senden' && feedback && (
-        <div className={`${styles.scanFeedback} ${feedback.type === 'ok' ? styles.scanOk : styles.scanError}`}>
-          <i className={`fas ${feedback.type === 'ok' ? 'fa-circle-check' : 'fa-circle-exclamation'}`}></i>
-          <span>{feedback.message}</span>
-        </div>
-      )}
-
-      {/* Unbekannte Codes → jeder einzeln einer Sorte zuzuordnen */}
-      {modus !== 'senden' && offeneCodes.length > 0 && (
-        <>
-          {offeneCodes.length > 1 && (
-            <div className={`${styles.scanFeedback} ${styles.scanUnknown}`}>
-              <i className="fas fa-circle-question"></i>
-              <span>{offeneCodes.length} unbekannte Codes warten auf Zuordnung.</span>
-            </div>
+      <div className={cx(styles.raster, offenSichtbar && styles.rasterZweispaltig)}>
+        <div className={styles.spalte}>
+          {/* Rückmeldung der Buchung – nur auf dem buchenden Gerät. */}
+          {modus !== 'senden' && feedback && (
+            <InlineNotice tone={feedback.type === 'ok' ? 'ok' : 'error'}>{feedback.message}</InlineNotice>
           )}
 
-          <div className={styles.scanOffeneListe}>
-            {offeneCodes.map(offen => {
-              const gewaehlt = auswahl[offen.code] ?? '';
-              return (
-                <div key={offen.code} className={styles.scanAssign}>
-                  <div className={styles.scanAssignKopf}>
-                    <span>Code <code>{offen.code}</code> zuordnen:</span>
-                    <button
-                      className={styles.scanVerwerfen}
-                      onClick={() => onVerwerfen(offen.code)}
-                      title="Diesen Code verwerfen"
-                      aria-label={`Code ${offen.code} verwerfen`}
-                    >
-                      <i className="fas fa-xmark"></i>
-                    </button>
-                  </div>
-
-                  {/* Produktdatenbank: nur Vorschlag, die Zuordnung bleibt manuell. */}
-                  {offen.produktLaeuft && (
-                    <div className={styles.scanProduktHinweis}>
-                      <i className="fas fa-spinner fa-spin"></i> Produktdatenbank wird abgefragt…
-                    </div>
-                  )}
-                  {offen.produkt && (
-                    <div className={styles.scanProdukt}>
-                      <i className="fas fa-database"></i>
-                      <div>
-                        <strong>{offen.produkt.name}</strong>
-                        <span className={styles.scanProduktMeta}>
-                          {[offen.produkt.marke, offen.produkt.menge].filter(Boolean).join(' · ')}
-                          {offen.produkt.marke || offen.produkt.menge ? ' — ' : ''}
-                          laut {offen.produkt.quelle}
-                        </span>
-                      </div>
-                    </div>
-                  )}
-                  {offen.produktFehler && (
-                    <div className={styles.scanProduktHinweis}>
-                      <i className="fas fa-plug-circle-xmark"></i> {offen.produktFehler}
-                    </div>
-                  )}
-                  {offen.produktAktiv && !offen.produktLaeuft && !offen.produkt && !offen.produktFehler && (
-                    <div className={styles.scanProduktHinweis}>
-                      <i className="fas fa-circle-info"></i> In der Produktdatenbank nicht gefunden – bitte selbst zuordnen.
-                    </div>
-                  )}
-
-                  <div className={styles.scanAssignRow}>
-                    <select
-                      value={gewaehlt}
-                      onChange={e => setAuswahl(prev => ({
-                        ...prev,
-                        [offen.code]: e.target.value ? Number(e.target.value) : '',
-                      }))}
-                    >
-                      <option value="">— Sorte wählen —</option>
-                      {sorten.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-                    </select>
-                    <button
-                      className={styles.btnPrimary}
-                      disabled={busy || gewaehlt === ''}
-                      onClick={() => { if (gewaehlt !== '') onAssign(offen.code, gewaehlt); }}
-                    >
-                      Zuordnen & einbuchen
-                    </button>
-                  </div>
-
-                  {/* Kein Treffer in der Liste? Dann gibt es die Sorte noch nicht. */}
-                  <button
-                    className={styles.scanNeueSorte}
-                    onClick={() => onNeueSorte(offen)}
-                    disabled={busy}
-                  >
-                    <i className="fas fa-plus"></i> Neue Sorte daraus anlegen
-                    {offen.produkt && <span className={styles.scanNeueSorteMeta}>Name kommt aus dem Treffer</span>}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        </>
-      )}
-
-      {/* Empfänger: Kopplungscode anzeigen und auf Scans warten */}
-      {modus === 'empfangen' && (
-        <div className={styles.scanKopplung}>
-          {kopplung.fehler && <div className={styles.scanHintError}>{kopplung.fehler}</div>}
-
-          {!kopplung.sitzung ? (
+          {/* Empfänger: Kopplungscode anzeigen und auf Scans warten */}
+          {modus === 'empfangen' && (
             <>
-              <p className={styles.scanProduktHinweis}>
-                Startet eine Kopplung und zeigt einen Code an. Am Handy: <strong>Getränke → Scannen →
-                Als Scanner</strong>, dort den Code eingeben.
-              </p>
-              <button className={styles.btnPrimary} onClick={kopplung.starten}>
-                <i className="fas fa-link"></i> Kopplung starten
-              </button>
+              {kopplung.fehler && <InlineNotice tone="error">{kopplung.fehler}</InlineNotice>}
+
+              {!kopplung.sitzung ? (
+                <>
+                  <p className={styles.text}>
+                    Startet eine Kopplung und zeigt einen Code an. Am Handy: <strong>Getränke → Scannen →
+                    Als Scanner</strong>, dort den Code eingeben.
+                  </p>
+                  <div><Button variant="primary" icon="fa-link" onClick={kopplung.starten}>Kopplung starten</Button></div>
+                </>
+              ) : (
+                <>
+                  <div className={styles.koppelCode}>
+                    <span>Code am Handy eingeben</span>
+                    <strong>{kopplung.sitzung.koppelCode}</strong>
+                  </div>
+
+                  <div className={cx(styles.status, kopplung.gekoppelt && styles.verbunden)}>
+                    <i className={`fas ${kopplung.gekoppelt ? 'fa-circle-check' : 'fa-spinner fa-spin'}`} aria-hidden="true"></i>
+                    {kopplung.gekoppelt
+                      ? 'Handy verbunden – jede gescannte Flasche wird hier gebucht.'
+                      : 'Warte auf das Handy…'}
+                  </div>
+
+                  {kopplung.empfangen.length > 0 && (
+                    <ul className={styles.liste} aria-label="Empfangene Codes">
+                      {kopplung.empfangen.map((code, i) => (
+                        <li key={`${code}-${i}`}><i className="fas fa-arrow-down" aria-hidden="true"></i> {code}</li>
+                      ))}
+                    </ul>
+                  )}
+
+                  <div><Button icon="fa-link-slash" onClick={kopplung.beenden}>Kopplung beenden</Button></div>
+                </>
+              )}
             </>
-          ) : (
+          )}
+
+          {/* Sender: mit dem angezeigten Code verbinden */}
+          {modus === 'senden' && !sendeSitzungId && (
             <>
-              <div className={styles.scanKoppelCode}>
-                <span className={styles.scanKoppelLabel}>Code am Handy eingeben</span>
-                <strong>{kopplung.sitzung.koppelCode}</strong>
+              <p className={styles.text}>
+                Den sechsstelligen Code eingeben, der auf dem buchenden Gerät unter
+                <strong> Handy koppeln</strong> steht.
+              </p>
+              <div className={styles.formZeile}>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={koppelEingabe}
+                  onChange={e => setKoppelEingabe(e.target.value.replace(/\D/g, ''))}
+                  placeholder="123456"
+                  aria-label="Kopplungscode"
+                  className={styles.koppelEingabe}
+                />
+                <Button variant="primary" icon="fa-link" onClick={verbinden} disabled={koppelEingabe.length !== 6}>
+                  Verbinden
+                </Button>
               </div>
+              {koppelFehler && <InlineNotice tone="error">{koppelFehler}</InlineNotice>}
+            </>
+          )}
 
-              <div className={`${styles.scanKoppelStatus} ${kopplung.gekoppelt ? styles.scanKoppelVerbunden : ''}`}>
-                <i className={`fas ${kopplung.gekoppelt ? 'fa-circle-check' : 'fa-spinner fa-spin'}`}></i>
-                {kopplung.gekoppelt
-                  ? 'Handy verbunden – jede gescannte Flasche wird hier gebucht.'
-                  : 'Warte auf das Handy…'}
+          {modus === 'senden' && sendeSitzungId && (
+            <>
+              <div className={cx(styles.status, styles.verbunden)}>
+                <i className="fas fa-circle-check" aria-hidden="true"></i> Verbunden – gescannte Codes gehen ans andere Gerät.
               </div>
-
-              {kopplung.empfangen.length > 0 && (
-                <ul className={styles.scanListe}>
-                  {kopplung.empfangen.map((code, i) => (
-                    <li key={`${code}-${i}`}><i className="fas fa-arrow-down"></i> {code}</li>
+              {koppelFehler && <InlineNotice tone="error">{koppelFehler}</InlineNotice>}
+              {gesendet.length > 0 && (
+                <ul className={styles.liste} aria-label="Gesendete Codes">
+                  {gesendet.map((e, i) => (
+                    <li key={`${e.code}-${i}`} className={e.fehler ? styles.listeFehler : undefined}>
+                      <i className={`fas ${e.fehler ? 'fa-circle-exclamation' : 'fa-paper-plane'}`} aria-hidden="true"></i> {e.code}
+                    </li>
                   ))}
                 </ul>
               )}
-
-              <button className={styles.btnSecondary} onClick={kopplung.beenden}>
-                <i className="fas fa-link-slash"></i> Kopplung beenden
-              </button>
+              <div><Button icon="fa-link-slash" onClick={trennen}>Trennen</Button></div>
             </>
           )}
-        </div>
-      )}
 
-      {/* Sender: mit dem angezeigten Code verbinden */}
-      {modus === 'senden' && !sendeSitzungId && (
-        <div className={styles.scanKopplung}>
-          <p className={styles.scanProduktHinweis}>
-            Den sechsstelligen Code eingeben, der auf dem buchenden Gerät unter
-            <strong> Handy koppeln</strong> steht.
-          </p>
-          <div className={styles.scanAssignRow}>
-            <input
-              type="text"
-              inputMode="numeric"
-              maxLength={6}
-              value={koppelEingabe}
-              onChange={e => setKoppelEingabe(e.target.value.replace(/\D/g, ''))}
-              placeholder="123456"
-              className={styles.scanKoppelEingabe}
-            />
-            <button className={styles.btnPrimary} onClick={verbinden} disabled={koppelEingabe.length !== 6}>
-              <i className="fas fa-link"></i> Verbinden
-            </button>
-          </div>
-          {koppelFehler && <div className={styles.scanHintError}>{koppelFehler}</div>}
-        </div>
-      )}
-
-      {modus === 'senden' && sendeSitzungId && (
-        <div className={styles.scanKopplung}>
-          <div className={`${styles.scanKoppelStatus} ${styles.scanKoppelVerbunden}`}>
-            <i className="fas fa-circle-check"></i> Verbunden – gescannte Codes gehen ans andere Gerät.
-          </div>
-          {koppelFehler && <div className={styles.scanHintError}>{koppelFehler}</div>}
-          {gesendet.length > 0 && (
-            <ul className={styles.scanListe}>
-              {gesendet.map((e, i) => (
-                <li key={`${e.code}-${i}`} className={e.fehler ? styles.scanListeFehler : ''}>
-                  <i className={`fas ${e.fehler ? 'fa-circle-exclamation' : 'fa-paper-plane'}`}></i> {e.code}
-                </li>
-              ))}
-            </ul>
-          )}
-          <button className={styles.btnSecondary} onClick={trennen}>
-            <i className="fas fa-link-slash"></i> Trennen
-          </button>
-        </div>
-      )}
-
-      {/* Kamera-Scanner */}
-      {scannerSichtbar && (!sichererKontext ? (
-        <div className={styles.scanHintError}>
-          Die Kamera gibt es nur über eine sichere Verbindung (<strong>https</strong>) – diese Seite ist
-          über http geöffnet, da gibt der Browser sie nicht frei.{' '}
-          {modus === 'senden' ? (
-            <>Bitte den Code unten manuell eingeben oder die App am Handy über eine https-Adresse öffnen.</>
-          ) : (
+          {/* Kamera-Scanner */}
+          {scannerSichtbar && (!sichererKontext ? (
+            <InlineNotice tone="error">
+              Die Kamera gibt es nur über eine sichere Verbindung (<strong>https</strong>) – diese Seite ist
+              über http geöffnet, da gibt der Browser sie nicht frei.{' '}
+              {modus === 'senden' ? (
+                <>Bitte den Code unten manuell eingeben oder die App am Handy über eine https-Adresse öffnen.</>
+              ) : (
+                <>
+                  Bitte den Code unten manuell eingeben – oder unter <strong>Handy koppeln</strong> ein Handy als
+                  Scanner verwenden, das die App über https geöffnet hat.
+                </>
+              )}
+            </InlineNotice>
+          ) : supported ? (
             <>
-              Bitte den Code unten manuell eingeben – oder unter <strong>Handy koppeln</strong> ein Handy als
-              Scanner verwenden, das die App über https geöffnet hat.
+              <div className={styles.kamera}>
+                <video ref={videoRef} className={styles.video} muted playsInline />
+                {!scanning && <div className={styles.kameraAus}><i className="fas fa-camera" aria-hidden="true"></i> Kamera aus</div>}
+                {scanning && <div className={styles.fadenkreuz} />}
+              </div>
+              <div>
+                {scanning ? (
+                  <Button icon="fa-stop" onClick={stop}>Stoppen</Button>
+                ) : startet ? (
+                  // Wartet auf die Freigabe – abbrechen geht, ein zweiter Start nicht.
+                  <Button icon="fa-spinner fa-spin" onClick={stop}>Kamera startet… abbrechen</Button>
+                ) : (
+                  <Button variant="primary" icon="fa-camera" onClick={start}>Kamera starten</Button>
+                )}
+              </div>
+              {camError && <InlineNotice tone="error">{camError}</InlineNotice>}
             </>
+          ) : (
+            <InlineNotice tone="error">
+              Dieser Browser unterstützt keinen Kamera-Barcode-Scanner (z. B. iPhone/Safari). Bitte den Code
+              unten manuell eingeben – oder unter <strong>Handy koppeln</strong> ein Android-Handy als
+              Scanner verwenden.
+            </InlineNotice>
+          ))}
+
+          {/* Ausweg über die öffentliche Adresse – nur wenn sie dort wirklich hilft. */}
+          {scannerSichtbar && alternativeAdresse && (!sichererKontext || camError) && (
+            <InlineNotice tone="info" icon="fa-up-right-from-square">
+              Kamera blockiert? Über die öffentliche Adresse geht es:{' '}
+              <a href={alternativeAdresse} target="_blank" rel="noopener noreferrer">{alternativeAdresse}</a>
+            </InlineNotice>
+          )}
+
+          {/* Manuelle Eingabe */}
+          {scannerSichtbar && (
+            <form onSubmit={submitManual} className={styles.formZeile}>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={manualCode}
+                onChange={e => setManualCode(e.target.value)}
+                placeholder="Barcode manuell eingeben…"
+                aria-label="Barcode manuell eingeben"
+                className={styles.manuellFeld}
+              />
+              <Button type="submit" icon="fa-keyboard" disabled={busy || !manualCode.trim()}>
+                {modus === 'senden' ? 'Senden' : 'Einbuchen'}
+              </Button>
+            </form>
           )}
         </div>
-      ) : supported ? (
-        <div className={styles.scanCamWrap}>
-          <video ref={videoRef} className={styles.scanVideo} muted playsInline />
-          {!scanning && <div className={styles.scanOverlay}><i className="fas fa-camera"></i> Kamera aus</div>}
-          {scanning && <div className={styles.scanReticle} />}
-          <div className={styles.scanCamActions}>
-            {scanning ? (
-              <button className={styles.btnSecondary} onClick={stop}><i className="fas fa-stop"></i> Stoppen</button>
-            ) : startet ? (
-              // Wartet auf die Freigabe – abbrechen geht, ein zweiter Start nicht.
-              <button className={styles.btnSecondary} onClick={stop}><i className="fas fa-spinner fa-spin"></i> Kamera startet… abbrechen</button>
-            ) : (
-              <button className={styles.btnPrimary} onClick={start}><i className="fas fa-camera"></i> Kamera starten</button>
-            )}
-          </div>
-          {camError && <div className={styles.scanHintError}>{camError}</div>}
-        </div>
-      ) : (
-        <div className={styles.scanHintError}>
-          Dieser Browser unterstützt keinen Kamera-Barcode-Scanner (z. B. iPhone/Safari). Bitte den Code
-          unten manuell eingeben – oder unter <strong>Handy koppeln</strong> ein Android-Handy als
-          Scanner verwenden.
-        </div>
-      ))}
 
-      {/* Ausweg über die öffentliche Adresse – nur wenn sie dort wirklich hilft. */}
-      {scannerSichtbar && alternativeAdresse && (!sichererKontext || camError) && (
-        <div className={`${styles.scanHintError} ${styles.scanOeffentlich}`}>
-          <i className="fas fa-arrow-up-right-from-square" style={{ marginRight: '0.5rem' }}></i>
-          Kamera blockiert? Über die öffentliche Adresse geht es:{' '}
-          <a href={alternativeAdresse} target="_blank" rel="noopener noreferrer">{alternativeAdresse}</a>
-        </div>
-      )}
-
-      {/* Manuelle Eingabe */}
-      {scannerSichtbar && (
-        <form onSubmit={submitManual} className={styles.scanManual}>
-          <input
-            type="text"
-            inputMode="numeric"
-            value={manualCode}
-            onChange={e => setManualCode(e.target.value)}
-            placeholder="Barcode manuell eingeben…"
+        {/* Unbekannte Codes → jeder einzeln einer Sorte zuzuordnen */}
+        {offenSichtbar && (
+          <ScanOffeneCodes
+            offeneCodes={offeneCodes}
+            sorten={sorten}
+            auswahl={auswahl}
+            onAuswahl={(code, wert) => setAuswahl(prev => ({ ...prev, [code]: wert }))}
+            busy={busy}
+            onAssign={onAssign}
+            onVerwerfen={onVerwerfen}
+            onNeueSorte={onNeueSorte}
           />
-          <button type="submit" className={styles.btnSecondary} disabled={busy || !manualCode.trim()}>
-            <i className="fas fa-keyboard"></i> {modus === 'senden' ? 'Senden' : 'Einbuchen'}
-          </button>
-        </form>
-      )}
-    </div>
+        )}
+      </div>
+    </>
   );
 };

@@ -1,22 +1,25 @@
-import type { SorteFormData, Kategorie, OberkategorieMitBestand } from '../../../types/getraenke';
+import { useId, useMemo, useState } from 'react';
+import type { SorteFormData, Kategorie, Sorte, Oberkategorie } from '../../../types/getraenke';
+import { Button, Dialog, Field, InlineNotice, PriceInput, Segmented } from '../../../components/ui';
 import { GEBINDE, SORTE_VORGABEN, zahlOderLeer } from '../hilfen';
-import styles from '../Getraenke.module.css';
+import styles from './Dialoge.module.css';
 
 interface SorteDialogProps {
-  form: SorteFormData;
-  onChange: (form: SorteFormData) => void;
-  oberkategorien: OberkategorieMitBestand[];
-  /** Gesetzt beim Bearbeiten – steuert Titel und den aufgeklappten Kürbereich. */
-  bearbeitet: number | null;
-  /** Barcode, aus dem die Sorte entstand, wenn sie aus einem Scan angelegt wird. */
-  ausScanCode: string | null;
-  /** Name einer schon vorhandenen Sorte mit gleichem Namen, sonst null. */
-  namensDublette: string | null;
-  fehler: string | null;
-  busy: boolean;
-  onAbbrechen: () => void;
-  onSpeichern: () => void;
+  /** Ausgangsstand des Formulars. */
+  initial: SorteFormData;
+  /** Gesetzt beim Bearbeiten – steuert Titel, Knopf und den aufgeklappten Bereich. */
+  sorteId: number | null;
+  /** Barcode, aus dem die Sorte entsteht, wenn sie aus einem Scan angelegt wird. */
+  ausScanCode?: string | null;
+  /** Für den Hinweis auf eine gleichnamige Sorte. */
+  sorten: Sorte[];
+  oberkategorien: Oberkategorie[];
+  onSubmit: (form: SorteFormData) => Promise<void>;
+  onClose: () => void;
 }
+
+const barcodesAusText = (text: string): string[] =>
+  text.split(/[,\s]+/).map(s => s.trim()).filter(Boolean);
 
 /**
  * Sorte anlegen oder bearbeiten.
@@ -26,179 +29,205 @@ interface SorteDialogProps {
  * bleiben.
  */
 export const SorteDialog: React.FC<SorteDialogProps> = ({
-  form, onChange, oberkategorien, bearbeitet, ausScanCode, namensDublette,
-  fehler, busy, onAbbrechen, onSpeichern,
-}) => (
-  <div className={styles.modalOverlay} onClick={onAbbrechen}>
-    <div className={styles.modal} onClick={e => e.stopPropagation()}>
-      <h2>{bearbeitet ? 'Sorte bearbeiten' : 'Neue Sorte anlegen'}</h2>
+  initial, sorteId, ausScanCode, sorten, oberkategorien, onSubmit, onClose,
+}) => {
+  const id = useId();
+  const [form, setForm] = useState<SorteFormData>(initial);
+  // Eigener Text: Sonst verschwände das Komma, bevor der zweite Code getippt ist.
+  const [barcodeText, setBarcodeText] = useState((initial.barcodes ?? []).join(', '));
+  const [fehler, setFehler] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const bearbeiten = sorteId !== null;
 
-      {ausScanCode && (
-        <p className={styles.mehrFelderHinweis}>
-          Aus dem Scan von <code>{ausScanCode}</code> – der Barcode ist schon hinterlegt.
-        </p>
+  // Warnt vor einer zweiten „Cola", blockiert aber nichts – Sorten dürfen
+  // absichtlich ähnlich heissen (0,33 l vs 0,5 l).
+  const namensDublette = useMemo(() => {
+    if (bearbeiten) return null;
+    const gesucht = form.name.trim().toLowerCase();
+    if (gesucht.length < 3) return null;
+    return sorten.find(s => s.name.trim().toLowerCase() === gesucht)?.name ?? null;
+  }, [form.name, sorten, bearbeiten]);
+
+  const speichern = async () => {
+    if (!form.name.trim()) {
+      setFehler('Bitte einen Namen eingeben.');
+      return;
+    }
+    setBusy(true);
+    setFehler(null);
+    try {
+      await onSubmit({ ...form, barcodes: barcodesAusText(barcodeText) });
+    } catch (err) {
+      setFehler(err instanceof Error ? err.message : 'Fehler beim Speichern');
+      setBusy(false);
+    }
+  };
+
+  const gebindeWert = GEBINDE.some(g => g.wert === form.flaschenProKasten) ? String(form.flaschenProKasten) : '';
+
+  return (
+    <Dialog
+      title={bearbeiten ? 'Sorte bearbeiten' : 'Neue Sorte anlegen'}
+      onClose={onClose}
+      onSubmit={speichern}
+      error={fehler}
+      footer={(
+        <>
+          <Button onClick={onClose}>Abbrechen</Button>
+          <Button type="submit" variant="primary" busy={busy} disabled={!form.name.trim()}>
+            {bearbeiten ? 'Speichern' : 'Anlegen'}
+          </Button>
+        </>
       )}
-      {fehler && <div className={styles.errorMessage}>{fehler}</div>}
+    >
+      <div className={styles.felder}>
+        {ausScanCode && (
+          <p className={styles.text}>
+            Aus dem Scan von <code>{ausScanCode}</code> – der Barcode ist schon hinterlegt.
+          </p>
+        )}
 
-      <div className={styles.formGroup}>
-        <label>Name</label>
-        <input
-          type="text"
-          value={form.name}
-          onChange={e => onChange({ ...form, name: e.target.value })}
-          placeholder="z.B. Augustiner Hell"
-        />
-      </div>
-
-      <div className={styles.formRow}>
-        <div className={styles.formGroup}>
-          <label>Kategorie</label>
-          <select
-            value={form.kategorie}
-            onChange={e => onChange({ ...form, kategorie: e.target.value as Kategorie })}
-          >
-            <option value="alkoholfrei">Alkoholfrei</option>
-            <option value="alkoholisch">Alkoholisch</option>
-          </select>
-        </div>
-        <div className={styles.formGroup}>
-          <label>Oberkategorie</label>
-          <select
-            value={form.oberkategorieId ?? ''}
-            onChange={e => onChange({
-              ...form,
-              oberkategorieId: e.target.value ? Number(e.target.value) : null,
-            })}
-          >
-            <option value="">— eigenständig —</option>
-            {oberkategorien.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
-          </select>
-        </div>
-      </div>
-
-      {form.oberkategorieId !== null && (
-        <p className={styles.mehrFelderHinweis}>
-          Diese Sorte zählt auf den Soll-Bestand der Oberkategorie ein und löst
-          selbst keine Nachbestellung aus – genau richtig für ein Bier, das nur mal
-          zum Probieren im Keller steht. Soll sie zusätzlich einzeln überwacht
-          werden, trag unten einen eigenen Soll-Bestand ein.
-        </p>
-      )}
-
-      <div className={styles.formGroup}>
-        <label>Gebinde</label>
-        <div className={styles.gebindeWahl}>
-          {GEBINDE.map(g => (
-            <button
-              key={g.wert}
-              type="button"
-              className={`${styles.gebindeBtn} ${form.flaschenProKasten === g.wert ? styles.gebindeBtnAktiv : ''}`}
-              onClick={() => onChange({ ...form, flaschenProKasten: g.wert })}
-            >
-              {g.label}
-            </button>
-          ))}
+        <Field label="Name" htmlFor={`${id}-name`}>
           <input
-            type="number"
-            min={1}
-            max={100}
-            className={styles.gebindeEigen}
-            value={form.flaschenProKasten}
-            onChange={e => onChange({ ...form, flaschenProKasten: parseInt(e.target.value) || 1 })}
-            aria-label="Flaschen pro Kasten"
-            title="Flaschen pro Kasten"
-          />
-        </div>
-      </div>
-
-      {namensDublette && (
-        <div className={styles.hinweisBox}>
-          <i className="fas fa-circle-info"></i>
-          <span>Es gibt schon eine Sorte <strong>{namensDublette}</strong>. Anlegen geht trotzdem.</span>
-        </div>
-      )}
-
-      <details className={styles.mehrFelder} open={bearbeitet !== null}>
-        <summary>Preise, Schwellen und Barcodes</summary>
-
-        <p className={styles.mehrFelderHinweis}>
-          Alles hier ist freiwillig. Leer heisst: Warnschwelle {SORTE_VORGABEN.warnschwelle},
-          Soll-Bestand {form.oberkategorieId !== null
-            ? '0 – die Oberkategorie übernimmt das'
-            : `${SORTE_VORGABEN.sollBestand} Kästen`}, Preise noch offen. Der
-          Einkaufspreis trägt sich beim ersten Einbuchen von selbst nach.
-        </p>
-
-        <div className={styles.formRow}>
-          <div className={styles.formGroup}>
-            <label>Warnschwelle (Kästen)</label>
-            <input
-              type="number"
-              min={0}
-              max={100}
-              value={form.warnschwelle}
-              placeholder={String(SORTE_VORGABEN.warnschwelle)}
-              onChange={e => onChange({ ...form, warnschwelle: zahlOderLeer(e.target.value) })}
-            />
-          </div>
-          <div className={styles.formGroup}>
-            <label>Soll-Bestand (Kästen)</label>
-            <input
-              type="number"
-              min={0}
-              max={100}
-              value={form.sollBestand}
-              placeholder={String(SORTE_VORGABEN.sollBestand)}
-              onChange={e => onChange({ ...form, sollBestand: zahlOderLeer(e.target.value) })}
-            />
-          </div>
-        </div>
-
-        <div className={styles.formRow}>
-          <div className={styles.formGroup}>
-            <label>Einkaufspreis (€/Kasten)</label>
-            <input
-              type="number"
-              min={0}
-              step={0.01}
-              value={form.einkaufspreis}
-              placeholder="noch offen"
-              onChange={e => onChange({ ...form, einkaufspreis: zahlOderLeer(e.target.value, true) })}
-            />
-          </div>
-          <div className={styles.formGroup}>
-            <label>Verkaufspreis (€/Flasche)</label>
-            <input
-              type="number"
-              min={0}
-              step={0.01}
-              value={form.verkaufspreis}
-              placeholder="noch offen"
-              onChange={e => onChange({ ...form, verkaufspreis: zahlOderLeer(e.target.value, true) })}
-            />
-          </div>
-        </div>
-
-        <div className={styles.formGroup}>
-          <label>Barcodes (EAN, kommagetrennt – für Scan-Einlagerung)</label>
-          <input
+            id={`${id}-name`}
             type="text"
-            value={(form.barcodes ?? []).join(', ')}
-            onChange={e => onChange({
-              ...form,
-              barcodes: e.target.value.split(/[,\s]+/).map(s => s.trim()).filter(Boolean),
-            })}
-            placeholder="z.B. 4001686386002, 4001686386019"
+            value={form.name}
+            maxLength={100}
+            onChange={e => setForm({ ...form, name: e.target.value })}
+            placeholder="z.B. Augustiner Hell"
           />
-        </div>
-      </details>
+        </Field>
 
-      <div className={styles.modalActions}>
-        <button className={styles.btnSecondary} onClick={onAbbrechen}>Abbrechen</button>
-        <button className={styles.btnPrimary} onClick={onSpeichern} disabled={busy || !form.name.trim()}>
-          {busy ? 'Speichern...' : bearbeitet ? 'Speichern' : 'Anlegen'}
-        </button>
+        {namensDublette && (
+          <InlineNotice tone="info">
+            Es gibt schon eine Sorte <strong>{namensDublette}</strong>. Anlegen geht trotzdem.
+          </InlineNotice>
+        )}
+
+        <div className={styles.reihe2}>
+          <Field label="Kategorie" htmlFor={`${id}-kat`}>
+            <select
+              id={`${id}-kat`}
+              value={form.kategorie}
+              onChange={e => setForm({ ...form, kategorie: e.target.value as Kategorie })}
+            >
+              <option value="alkoholfrei">Alkoholfrei</option>
+              <option value="alkoholisch">Alkoholisch</option>
+            </select>
+          </Field>
+          <Field label="Oberkategorie" htmlFor={`${id}-ober`}>
+            <select
+              id={`${id}-ober`}
+              value={form.oberkategorieId ?? ''}
+              onChange={e => setForm({ ...form, oberkategorieId: e.target.value ? Number(e.target.value) : null })}
+            >
+              <option value="">— eigenständig —</option>
+              {oberkategorien.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+            </select>
+          </Field>
+        </div>
+
+        {form.oberkategorieId !== null && (
+          <p className={styles.text}>
+            Diese Sorte zählt auf den Soll-Bestand der Oberkategorie ein und löst selbst keine
+            Nachbestellung aus – genau richtig für ein Bier, das nur mal zum Probieren im Keller
+            steht. Soll sie zusätzlich einzeln überwacht werden, trag unten einen eigenen
+            Soll-Bestand ein.
+          </p>
+        )}
+
+        <Field label="Gebinde (Flaschen pro Kasten)" htmlFor={`${id}-fpk`}>
+          <div className={styles.gebinde}>
+            <Segmented
+              label="Übliche Gebinde"
+              value={gebindeWert}
+              onChange={wert => setForm({ ...form, flaschenProKasten: Number(wert) })}
+              options={GEBINDE.map(g => ({ value: String(g.wert), label: g.label }))}
+            />
+            <input
+              id={`${id}-fpk`}
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={100}
+              className={styles.gebindeEigen}
+              value={form.flaschenProKasten}
+              onChange={e => setForm({ ...form, flaschenProKasten: parseInt(e.target.value, 10) || 1 })}
+            />
+          </div>
+        </Field>
+
+        <details className={styles.mehrFelder} open={bearbeiten}>
+          <summary>Preise, Schwellen und Barcodes</summary>
+          <div className={styles.mehrFelderInhalt}>
+            <p className={styles.text}>
+              Alles hier ist freiwillig. Leer heisst: Warnschwelle {SORTE_VORGABEN.warnschwelle},
+              Soll-Bestand {form.oberkategorieId !== null
+                ? '0 – die Oberkategorie übernimmt das'
+                : `${SORTE_VORGABEN.sollBestand} Kästen`}, Preise noch offen. Der
+              Einkaufspreis trägt sich beim ersten Einbuchen von selbst nach.
+            </p>
+
+            <div className={styles.reihe2}>
+              <Field label="Warnschwelle (Kästen)" htmlFor={`${id}-warn`}>
+                <input
+                  id={`${id}-warn`}
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={100}
+                  value={form.warnschwelle}
+                  placeholder={String(SORTE_VORGABEN.warnschwelle)}
+                  onChange={e => setForm({ ...form, warnschwelle: zahlOderLeer(e.target.value) })}
+                />
+              </Field>
+              <Field label="Soll-Bestand (Kästen)" htmlFor={`${id}-soll`}>
+                <input
+                  id={`${id}-soll`}
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={100}
+                  value={form.sollBestand}
+                  placeholder={String(SORTE_VORGABEN.sollBestand)}
+                  onChange={e => setForm({ ...form, sollBestand: zahlOderLeer(e.target.value) })}
+                />
+              </Field>
+            </div>
+
+            <div className={styles.reihe2}>
+              <Field label="Einkaufspreis (€/Kasten)" htmlFor={`${id}-ek`}>
+                <PriceInput
+                  id={`${id}-ek`}
+                  value={form.einkaufspreis}
+                  leerErlaubt
+                  placeholder="noch offen"
+                  onChange={wert => setForm(f => ({ ...f, einkaufspreis: wert }))}
+                />
+              </Field>
+              <Field label="Verkaufspreis (€/Flasche)" htmlFor={`${id}-vk`}>
+                <PriceInput
+                  id={`${id}-vk`}
+                  value={form.verkaufspreis}
+                  leerErlaubt
+                  placeholder="noch offen"
+                  onChange={wert => setForm(f => ({ ...f, verkaufspreis: wert }))}
+                />
+              </Field>
+            </div>
+
+            <Field label="Barcodes (EAN, kommagetrennt – für Scan-Einlagerung)" htmlFor={`${id}-ean`}>
+              <input
+                id={`${id}-ean`}
+                type="text"
+                value={barcodeText}
+                onChange={e => setBarcodeText(e.target.value)}
+                placeholder="z.B. 4001686386002, 4001686386019"
+              />
+            </Field>
+          </div>
+        </details>
       </div>
-    </div>
-  </div>
-);
+    </Dialog>
+  );
+};

@@ -1,0 +1,228 @@
+/* Dichte Tabellen für alle Breiten – keine Karten, nur Haarlinien. */
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.table thead th {
+  height: 28px;
+  padding: 0 var(--sp-3);
+  background: var(--surface-alt);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.table td {
+  height: var(--row-h);
+  padding: var(--sp-1) var(--sp-3);
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+/* Zahlen rechtsbündig und gleich breit. */
+.num,
+.table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.muted {
+  color: var(--text-2);
+}
+
+.leise {
+  color: var(--text-3);
+}
+
+.warn {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+
+/* Nimmt den Restplatz und erlaubt die Ellipse im Inhalt. */
+.fill {
+  width: 100%;
+  max-width: 0;
+}
+
+.ellipse {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clickable {
+  cursor: pointer;
+}
+
+.stepperCell {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.plusMinus {
+  display: inline-flex;
+  gap: var(--sp-2);
+  vertical-align: middle;
+}
+
+.aktiv td {
+  background: var(--accent-soft);
+}
+
+.empty {
+  padding: var(--sp-5) var(--sp-4);
+  text-align: center;
+  color: var(--text-2);
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+/* Name als Knopf – damit die Zeile auch per Tastatur erreichbar ist. */
+.rowLink {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meta {
+  display: block;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tag {
+  display: inline-block;
+  margin-left: var(--sp-1);
+  padding: 0 var(--sp-1);
+  border: 1px solid var(--border-strong);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* --- Zuklappbare Gruppen-Kopfzeile --- */
+.gruppeKopf th {
+  height: 32px;
+  padding: 0;
+  background: var(--surface-alt);
+  border-top: 1px solid var(--border-strong);
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+.gruppeBtn {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  height: 32px;
+  padding: 0 var(--sp-3);
+  background: none;
+  border: 0;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.gruppeBtn > i {
+  width: 0.75rem;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  flex: none;
+}
+
+.gruppeName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gruppeInfo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex: none;
+  color: var(--text-2);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+
+/* bp: 768 */
+@media not all and (min-width: 768px) {
+  .wide,
+  .nurDesktop.nurDesktop {
+    display: none;
+  }
+
+  .table td,
+  .table thead th {
+    padding-left: var(--sp-2);
+    padding-right: var(--sp-2);
+  }
+
+  .table td:first-child,
+  .table thead th:first-child {
+    padding-left: var(--sp-3);
+  }
+}
+
+/* bp: 768 */
+@media (min-width: 768px) {
+  .nurHandy.nurHandy {
+    display: none;
+  }
+
+  .clickable:hover td {
+    background: var(--surface-alt);
+  }
+}
+
+/* Nur für Screenreader – etwa die Überschrift einer Knopfspalte. */
+.versteckt {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

@@ -79,6 +79,15 @@ export interface Buchung {
   archiviert?: boolean;
 }
 
+/** Buchung samt Sortenname, wie sie /buchungen liefert. */
+export type BuchungMitName = Buchung & { sorteName: string };
+
+/** Antwort von POST /buchungen/:id/stornieren. */
+export interface StornoErgebnis {
+  buchung: Buchung;
+  bestand: Bestand;
+}
+
 export interface EventPosition {
   id: number;
   typ: EventPositionTyp;
