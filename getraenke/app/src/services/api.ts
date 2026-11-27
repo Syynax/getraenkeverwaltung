@@ -121,8 +121,18 @@ export const updateSorte = async (id: number, data: SorteFormData): Promise<Sort
   return response.data;
 };
 
-export const deleteSorte = async (id: number): Promise<void> => {
-  await api.delete(`/getraenke/sorten/${id}`);
+export const setSorteAusgeblendet = async (id: number, ausgeblendet: boolean): Promise<Sorte> => {
+  const response = await api.put<Sorte>(`/getraenke/sorten/${id}/ausgeblendet`, { ausgeblendet });
+  return response.data;
+};
+
+/**
+ * Löscht die Sorte. `endgueltig` ist false, wenn noch Buchungen oder Events auf
+ * sie zeigen – dann behält der Server sie unsichtbar für Verlauf und Kasse.
+ */
+export const deleteSorte = async (id: number): Promise<{ endgueltig: boolean }> => {
+  const response = await api.delete<{ endgueltig: boolean }>(`/getraenke/sorten/${id}`);
+  return response.data;
 };
 
 // --- Bestand ---

@@ -66,6 +66,9 @@ export const sorteToFormData = (s: Sorte): SorteFormData => ({
 });
 
 /** Leeres Feld bleibt leer, statt zu 0 zu werden – sonst kann man nichts offenlassen. */
+/** Name für Auswahllisten – ausgeblendete Sorten bleiben wählbar, aber erkennbar. */
+export const sortenLabel = (s: Sorte): string => (s.ausgeblendet ? `${s.name} (ausgeblendet)` : s.name);
+
 export const zahlOderLeer = (roh: string, komma = false): number | '' => {
   if (roh.trim() === '') return '';
   const zahl = komma ? parseFloat(roh) : parseInt(roh, 10);

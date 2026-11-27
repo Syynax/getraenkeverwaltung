@@ -9,6 +9,7 @@ import {
   createSorte as apiCreateSorte,
   updateSorte as apiUpdateSorte,
   deleteSorte as apiDeleteSorte,
+  setSorteAusgeblendet as apiSetSorteAusgeblendet,
   getBestand,
   setBestand as apiSetBestand,
   createBuchung as apiCreateBuchung,
@@ -210,9 +211,14 @@ export const useGetraenke = () => {
     const buchung = mitName(res.buchung);
     vornAnstellen(buchung);
     setAuswertungStale(true);
-    planeNachladen();
+    // Ein Eingang blendet eine ausgeblendete Sorte am Server wieder ein – sie
+    // fehlt dann noch im Bestand und muss nachgeladen werden.
+    const warAusgeblendet = data.typ === 'eingang'
+      && sortenRef.current.some(s => s.id === data.sorteId && s.ausgeblendet);
+    if (warAusgeblendet) void refresh(NACH_STAMMDATEN);
+    else planeNachladen();
     return buchung;
-  }, [patchBestand, vornAnstellen, planeNachladen]);
+  }, [patchBestand, vornAnstellen, planeNachladen, refresh]);
 
   const stornieren = useCallback(async (id: number): Promise<void> => {
     const res = await storniereBuchung(id);
@@ -297,8 +303,15 @@ export const useGetraenke = () => {
     await refresh([...NACH_STAMMDATEN, 'buchungen']);
   }, [refresh]);
 
-  const deleteSorte = useCallback(async (id: number) => {
-    await apiDeleteSorte(id);
+  /** Gibt zurück, ob die Sorte ganz aus den Daten verschwunden ist. */
+  const deleteSorte = useCallback(async (id: number): Promise<boolean> => {
+    const { endgueltig } = await apiDeleteSorte(id);
+    await refresh(NACH_STAMMDATEN);
+    return endgueltig;
+  }, [refresh]);
+
+  const setSorteAusgeblendet = useCallback(async (id: number, ausgeblendet: boolean) => {
+    await apiSetSorteAusgeblendet(id, ausgeblendet);
     await refresh(NACH_STAMMDATEN);
   }, [refresh]);
 
@@ -356,6 +369,7 @@ export const useGetraenke = () => {
     createSorte,
     updateSorte,
     deleteSorte,
+    setSorteAusgeblendet,
     setBestand,
     buchen,
     stornieren,

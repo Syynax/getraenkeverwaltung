@@ -26,7 +26,8 @@ interface SorteDetailDialogProps {
   onBuchen: (data: BuchungFormData) => Promise<void>;
   onKorrigieren: () => void;
   onBearbeiten: () => void;
-  onDeaktivieren: () => void;
+  onAusblenden: () => void;
+  onLoeschen: () => void;
   onClose: () => void;
 }
 
@@ -35,7 +36,7 @@ interface SorteDetailDialogProps {
  * Hand und die selteneren Aktionen.
  */
 export const SorteDetailDialog: React.FC<SorteDetailDialogProps> = ({
-  eintrag, empfohlen, onBuchen, onKorrigieren, onBearbeiten, onDeaktivieren, onClose,
+  eintrag, empfohlen, onBuchen, onKorrigieren, onBearbeiten, onAusblenden, onLoeschen, onClose,
 }) => {
   const id = useId();
   const { sorte } = eintrag;
@@ -135,9 +136,14 @@ export const SorteDetailDialog: React.FC<SorteDetailDialogProps> = ({
           <span>Sorte bearbeiten</span>
           <i className="fas fa-chevron-right" aria-hidden="true"></i>
         </button>
-        <button type="button" className={`${styles.aktion} ${styles.aktionGefahr}`} onClick={onDeaktivieren}>
+        <button type="button" className={styles.aktion} onClick={onAusblenden}>
+          <i className="fas fa-eye-slash" aria-hidden="true"></i>
+          <span>Ausblenden</span>
+          <i className="fas fa-chevron-right" aria-hidden="true"></i>
+        </button>
+        <button type="button" className={`${styles.aktion} ${styles.aktionGefahr}`} onClick={onLoeschen}>
           <i className="fas fa-trash" aria-hidden="true"></i>
-          <span>Deaktivieren</span>
+          <span>Löschen</span>
           <i className="fas fa-chevron-right" aria-hidden="true"></i>
         </button>
       </div>

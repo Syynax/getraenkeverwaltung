@@ -6,7 +6,7 @@ import type {
 import { EVENT_STATI, EVENT_POSITION_TYPEN } from '../../../constants/getraenke';
 import { Button, Dialog, Field, IconButton } from '../../../components/ui';
 import { GermanDateInput } from '../../../components';
-import { EVENT_STATUS_LABELS, EVENT_POSITION_LABELS, todayIsoLocal } from '../hilfen';
+import { EVENT_STATUS_LABELS, EVENT_POSITION_LABELS, todayIsoLocal, sortenLabel } from '../hilfen';
 import styles from './Dialoge.module.css';
 
 interface EventDialogProps {
@@ -209,7 +209,7 @@ export const EventDialog: React.FC<EventDialogProps> = ({ event, sorten, onSubmi
                     >
                       {sorten.length === 0
                         ? <option value="">Keine Sorten vorhanden</option>
-                        : sorten.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                        : sorten.map(s => <option key={s.id} value={s.id}>{sortenLabel(s)}</option>)}
                     </select>
                   ) : (
                     <input

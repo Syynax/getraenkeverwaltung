@@ -98,6 +98,7 @@ const SORTE: Record<string, Feld> = {
   verkaufspreis: optional(zahlAb0OderNull),
   oberkategorieId: optional(ganzzahlAb1OderNull),
   barcodes: optional(textListe),
+  ausgeblendet: optional(jaNein),
   createdAt: optional(text),
   updatedAt: optional(text),
 };

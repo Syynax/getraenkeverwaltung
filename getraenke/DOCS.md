@@ -65,7 +65,8 @@ ihre Knöpfe kurz gesperrt – ein Doppeltipp bucht nicht doppelt.
 **Zeile antippen** öffnet die Sorte: Lager, Soll, Warnschwelle, Oberkategorie
 und Empfehlung auf einen Blick, darunter eine Buchung von Hand (Eingang,
 Ausgang oder Schwund, Menge in Kästen, Notiz) und die Aktionen **Bestand
-korrigieren**, **Sorte bearbeiten** und **Deaktivieren**.
+korrigieren**, **Sorte bearbeiten**, **Ausblenden** und **Löschen** (siehe
+[Sorten ausblenden und löschen](#sorten-ausblenden-und-löschen)).
 
 ### Zuklappbare Gruppen
 
@@ -249,6 +250,32 @@ Barcode ist schon hinterlegt – meist bleibt nur noch Bestätigen.
 
 Bearbeiten: im Tab **Sorten** die Zeile antippen, oder im Bestand die Zeile
 antippen → **Sorte bearbeiten**.
+
+### Sorten ausblenden und löschen
+
+Beides steht im Bestand nach Antippen einer Zeile und unten im Dialog **Sorte
+bearbeiten** (Tab **Sorten**, auf dem Handy unter **Mehr**).
+
+**Ausblenden** ist für Sorten, die nur gerade nicht im Sortiment sind – das
+Sommerbier im Winter, die Limo, die der Händler nicht mehr liefert. Eine
+ausgeblendete Sorte
+
+- verschwindet aus Bestand, Einkauf und Inventur, löst keine Nachbestellung aus
+  und zählt nicht in die Summe ihrer Oberkategorie und den Lagerstand oben
+- behält Stammdaten, Barcodes, Lagerstand und alle Buchungen
+- steht im Tab **Sorten** gedimmt mit durchgestrichenem Auge am Ende der Liste;
+  dort öffnen und **Wieder einblenden**
+- bleibt in Events und beim Zuordnen eines Barcodes wählbar, mit dem Zusatz
+  „(ausgeblendet)"
+- **kommt von selbst zurück, sobald sie einen Eingang bekommt** – etwa weil ihr
+  Barcode gescannt wird. Was ins Lager geht, soll man auch sehen
+
+**Löschen** nimmt die Sorte endgültig aus der Oberfläche, auch aus dem Tab
+Sorten; zurückholen lässt sie sich nicht. Gab es nie eine Buchung, kein Event
+und keinen Lagerstand, verschwindet sie ganz aus der Datei. Sonst bleibt sie
+dort unsichtbar stehen, damit Verlauf, Kassenbericht und Events weiterhin ihren
+Namen und ihre Preise kennen – die Zahlen vergangener Monate ändern sich durch
+das Löschen nicht. Steht noch etwas im Lager, warnt die Rückfrage davor.
 
 ## Einkaufen
 

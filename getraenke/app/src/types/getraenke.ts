@@ -48,6 +48,8 @@ export interface Sorte {
   /** Hinterlegte Flaschen-Barcodes (EAN) zum Einlagern per Scan. */
   barcodes?: string[];
   aktiv: boolean;
+  /** Vorübergehend aus Bestand, Einkauf und Inventur genommen. Ein Eingang blendet sie wieder ein. */
+  ausgeblendet?: boolean;
   createdAt?: string;
   updatedAt?: string;
 }

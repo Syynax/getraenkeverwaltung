@@ -18,6 +18,7 @@ import {
   gruppenBestand,
   gruppenBestandFuerSoll,
   gruppeUnterWarnschwelle,
+  imBestand,
   SORTE_VORGABEN,
 } from '../domain/berechnung';
 import { lookupProdukt, findeSortenVorschlag, type ProduktInfo } from '../services/produktLookup';
@@ -304,7 +305,7 @@ router.get('/oberkategorien', asyncHandler(async (_req: Request, res: Response) 
 
     res.json(data.oberkategorien.filter(g => g.aktiv).map(gruppe => ({
       ...gruppe,
-      sortenAnzahl: data.sorten.filter(s => s.aktiv && s.oberkategorieId === gruppe.id).length,
+      sortenAnzahl: data.sorten.filter(s => imBestand(s) && s.oberkategorieId === gruppe.id).length,
       /** Alles, was in der Gruppe steht – die Zahl fürs Regal. */
       aktuellerBestand: gruppenBestand(gruppe.id, data.sorten, lager),
       /** Nur die Sorten ohne eigenen Soll – die Zahl, an der sich der Bedarf misst. */
@@ -426,7 +427,7 @@ router.delete('/oberkategorien/:id', [param('id').isInt(), handleValidation], as
 // SORTEN
 // ===========================
 
-// GET /sorten - Alle aktiven Sorten
+// GET /sorten - Alle aktiven Sorten, ausgeblendete eingeschlossen (mit Kennzeichen)
 router.get('/sorten', asyncHandler(async (_req: Request, res: Response) => {
   try {
     const data = await loadData();
@@ -521,29 +522,81 @@ router.put('/sorten/:id', [param('id').isInt(), ...sorteValidation, handleValida
   }
 }));
 
-// DELETE /sorten/:id - Sorte deaktivieren (soft delete)
-router.delete('/sorten/:id', [param('id').isInt(), handleValidation], asyncHandler(async (req: Request, res: Response) => {
+// PUT /sorten/:id/ausgeblendet - Sorte aus- oder wieder einblenden
+router.put('/sorten/:id/ausgeblendet', [
+  param('id').isInt(),
+  body('ausgeblendet').isBoolean().withMessage('ausgeblendet muss true oder false sein').toBoolean(),
+  handleValidation,
+], asyncHandler(async (req: Request, res: Response) => {
   try {
-    await withFileLock(DATA_PATH, async () => {
+    const sorte = await withFileLock(DATA_PATH, async () => {
       const data = await loadData();
       const id = parseInt(req.params.id);
-      const idx = data.sorten.findIndex(s => s.id === id);
+      const gefunden = data.sorten.find(s => s.id === id && s.aktiv);
 
-      if (idx === -1) {
+      if (!gefunden) {
         throw Object.assign(new Error('Sorte nicht gefunden'), { status: 404 });
       }
 
-      data.sorten[idx].aktiv = false;
+      gefunden.ausgeblendet = req.body.ausgeblendet === true;
+      gefunden.updatedAt = new Date().toISOString();
       await saveData(data);
+      return gefunden;
     });
-    res.json({ message: 'Sorte deaktiviert' });
+    res.json(sorte);
   } catch (err: unknown) {
     const error = err as { status?: number; message?: string };
     if (error.status) {
       return res.status(error.status).json({ error: error.message });
     }
-    console.error('Fehler beim Deaktivieren der Sorte:', err);
-    res.status(500).json({ error: 'Serverfehler beim Deaktivieren der Sorte' });
+    console.error('Fehler beim Ausblenden der Sorte:', err);
+    res.status(500).json({ error: 'Serverfehler beim Ausblenden der Sorte' });
+  }
+}));
+
+/**
+ * DELETE /sorten/:id - Sorte löschen
+ *
+ * Hängt nichts an der Sorte – keine Buchung (auch nicht im Archiv), kein Event,
+ * nichts im Lager –, verschwindet sie samt Bestandszeile ganz aus der Datei.
+ * Sonst bleibt sie als inaktiv stehen: Verlauf, Kassenbericht und Events
+ * brauchen ihren Namen weiterhin. In der Oberfläche ist sie so oder so weg.
+ */
+router.delete('/sorten/:id', [param('id').isInt(), handleValidation], asyncHandler(async (req: Request, res: Response) => {
+  try {
+    const endgueltig = await withFileLock(DATA_PATH, async () => {
+      const data = await loadData();
+      const id = parseInt(req.params.id);
+      const idx = data.sorten.findIndex(s => s.id === id && s.aktiv);
+
+      if (idx === -1) {
+        throw Object.assign(new Error('Sorte nicht gefunden'), { status: 404 });
+      }
+
+      const alleBuchungen = await ladeAlleBuchungen(DATA_PATH, data.buchungen);
+      const lager = data.bestand.find(b => b.sorteId === id)?.lager ?? 0;
+      const verwendet = lager !== 0
+        || alleBuchungen.some(b => b.sorteId === id)
+        || data.events.some(e => e.items.some(i => i.sorteId === id));
+
+      if (verwendet) {
+        data.sorten[idx].aktiv = false;
+        data.sorten[idx].updatedAt = new Date().toISOString();
+      } else {
+        data.sorten.splice(idx, 1);
+        data.bestand = data.bestand.filter(b => b.sorteId !== id);
+      }
+      await saveData(data);
+      return !verwendet;
+    });
+    res.json({ message: 'Sorte gelöscht', endgueltig });
+  } catch (err: unknown) {
+    const error = err as { status?: number; message?: string };
+    if (error.status) {
+      return res.status(error.status).json({ error: error.message });
+    }
+    console.error('Fehler beim Löschen der Sorte:', err);
+    res.status(500).json({ error: 'Serverfehler beim Löschen der Sorte' });
   }
 }));
 
@@ -591,7 +644,7 @@ router.get('/lookup/:code', [
     }
 
     const data = await loadData();
-    const vorschlagSorteId = findeSortenVorschlag(produkt, data.sorten.filter(s => s.aktiv));
+    const vorschlagSorteId = findeSortenVorschlag(produkt, data.sorten.filter(imBestand));
     res.json({ ...leer, gefunden: true, produkt, vorschlagSorteId });
   } catch (err) {
     // Kein Internet, Zeitüberschreitung o.ä.: Der Scan muss trotzdem
@@ -698,7 +751,8 @@ router.delete('/scan-sitzung/:id', [sitzungIdValidation, handleValidation], (req
 router.get('/bestand', asyncHandler(async (_req: Request, res: Response) => {
   try {
     const data = await loadData();
-    const aktiveSorten = data.sorten.filter(s => s.aktiv);
+    // Ausgeblendete Sorten tauchen im Bestand nicht auf – nur unter Sorten.
+    const aktiveSorten = data.sorten.filter(imBestand);
 
     const bestandMitSorten = aktiveSorten.map(sorte => {
       const b = data.bestand.find(b => b.sorteId === sorte.id) || { sorteId: sorte.id, lager: 0 };
@@ -801,6 +855,12 @@ router.post('/buchen', [...buchungValidation, handleValidation], asyncHandler(as
         // Aktuellen Einkaufspreis auf der Sorte mitführen (für Anzeige/Empfehlung).
         if (hasEinkaufspreis) {
           sorte.einkaufspreis = einkaufspreis as number;
+        }
+        // Was neu ins Lager kommt, soll man auch sehen – etwa das Saisonbier,
+        // das im Frühjahr wieder per Scan eingebucht wird.
+        if (sorte.ausgeblendet) {
+          sorte.ausgeblendet = false;
+          sorte.updatedAt = new Date().toISOString();
         }
       } else {
         // ausgang und schwund gehen beide aus dem Lager ab.
@@ -1051,7 +1111,7 @@ router.get('/buchungen', [
 router.get('/einkaufsliste', asyncHandler(async (_req: Request, res: Response) => {
   try {
     const data = await loadData();
-    const aktiveSorten = data.sorten.filter(s => s.aktiv);
+    const aktiveSorten = data.sorten.filter(imBestand);
 
     // Sorten mit eigenem Soll einzeln, Sorten ohne eigenen Soll über ihre
     // Oberkategorie – siehe ermittleBedarf().

@@ -39,7 +39,14 @@ export interface Sorte {
   sollBestand: number;
   /** Hinterlegte Flaschen-Barcodes (EAN). Zum Einlagern per Scan. */
   barcodes?: string[];
+  /** false = gelöscht. Bleibt nur stehen, weil Buchungen oder Events darauf zeigen. */
   aktiv: boolean;
+  /**
+   * Vorübergehend aus Bestand, Einkauf und Inventur genommen – etwa ein
+   * Saisonbier. Stammdaten, Lager und Buchungen bleiben; ein Eingang blendet
+   * die Sorte von selbst wieder ein.
+   */
+  ausgeblendet?: boolean;
   createdAt?: string;
   updatedAt?: string;
 }

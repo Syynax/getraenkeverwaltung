@@ -224,7 +224,8 @@ export const Getraenke: React.FC<GetraenkeProps> = ({ auth, config, theme, onNeu
       case 'sorten':
         return (
           <SortenTab
-            bestand={bestand}
+            sorten={sorten}
+            oberkategorien={oberkategorien}
             onBearbeiten={sorteId => setDialog({ art: 'sorte', sorteId })}
             onNeueSorte={() => setDialog({ art: 'sorte', sorteId: null })}
             onOberkategorien={() => setDialog({ art: 'oberkategorien' })}

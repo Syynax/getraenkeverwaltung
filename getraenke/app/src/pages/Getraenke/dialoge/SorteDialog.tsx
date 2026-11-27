@@ -15,6 +15,10 @@ interface SorteDialogProps {
   sorten: Sorte[];
   oberkategorien: Oberkategorie[];
   onSubmit: (form: SorteFormData) => Promise<void>;
+  /** Nur beim Bearbeiten: aus- bzw. wieder einblenden und löschen. */
+  ausgeblendet?: boolean;
+  onAusblendenUmschalten?: () => void;
+  onLoeschen?: () => void;
   onClose: () => void;
 }
 
@@ -29,7 +33,8 @@ const barcodesAusText = (text: string): string[] =>
  * bleiben.
  */
 export const SorteDialog: React.FC<SorteDialogProps> = ({
-  initial, sorteId, ausScanCode, sorten, oberkategorien, onSubmit, onClose,
+  initial, sorteId, ausScanCode, sorten, oberkategorien, onSubmit,
+  ausgeblendet = false, onAusblendenUmschalten, onLoeschen, onClose,
 }) => {
   const id = useId();
   const [form, setForm] = useState<SorteFormData>(initial);
@@ -45,7 +50,9 @@ export const SorteDialog: React.FC<SorteDialogProps> = ({
     if (bearbeiten) return null;
     const gesucht = form.name.trim().toLowerCase();
     if (gesucht.length < 3) return null;
-    return sorten.find(s => s.name.trim().toLowerCase() === gesucht)?.name ?? null;
+    const treffer = sorten.find(s => s.name.trim().toLowerCase() === gesucht);
+    if (!treffer) return null;
+    return treffer.ausgeblendet ? `${treffer.name} (ausgeblendet)` : treffer.name;
   }, [form.name, sorten, bearbeiten]);
 
   const speichern = async () => {
@@ -228,6 +235,31 @@ export const SorteDialog: React.FC<SorteDialogProps> = ({
           </div>
         </details>
       </div>
+
+      {bearbeiten && (onAusblendenUmschalten || onLoeschen) && (
+        <div className={styles.aktionen}>
+          {ausgeblendet && (
+            <p className={styles.aktionHinweis}>
+              <i className="fas fa-eye-slash" aria-hidden="true"></i>{' '}
+              Ausgeblendet – erscheint nicht im Bestand, im Einkauf und in der Inventur.
+            </p>
+          )}
+          {onAusblendenUmschalten && (
+            <button type="button" className={styles.aktion} onClick={onAusblendenUmschalten}>
+              <i className={`fas ${ausgeblendet ? 'fa-eye' : 'fa-eye-slash'}`} aria-hidden="true"></i>
+              <span>{ausgeblendet ? 'Wieder einblenden' : 'Ausblenden'}</span>
+              <i className="fas fa-chevron-right" aria-hidden="true"></i>
+            </button>
+          )}
+          {onLoeschen && (
+            <button type="button" className={`${styles.aktion} ${styles.aktionGefahr}`} onClick={onLoeschen}>
+              <i className="fas fa-trash" aria-hidden="true"></i>
+              <span>Löschen</span>
+              <i className="fas fa-chevron-right" aria-hidden="true"></i>
+            </button>
+          )}
+        </div>
+      )}
     </Dialog>
   );
 };
