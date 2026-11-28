@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.9.1
+
+### Sorten ausblenden und löschen
+
+- **Ausblenden** nimmt eine Sorte vorübergehend aus Bestand, Einkauf und
+  Inventur – gedacht für Saisonware oder was der Händler gerade nicht hat. Sie
+  löst keine Nachbestellung aus und zählt nicht in ihre Oberkategorie;
+  Stammdaten, Barcodes, Lager und Buchungen bleiben. Im Tab **Sorten** steht sie
+  gedimmt am Ende und lässt sich dort **wieder einblenden**. Ein Eingang (etwa
+  per Scan) blendet sie von selbst wieder ein
+- **Löschen** gibt es jetzt auch im Dialog **Sorte bearbeiten**, also direkt aus
+  dem Tab Sorten. Es ersetzt das bisherige „Deaktivieren" im Bestand, das sich
+  nicht mehr rückgängig machen liess und nur im Bestand zu finden war
+- Eine Sorte, an der nichts hängt – keine Buchung, auch nicht im Archiv, kein
+  Event, kein Lagerstand –, verschwindet beim Löschen ganz aus der Datei. Sonst
+  bleibt sie unsichtbar erhalten, damit Verlauf und Kassenbericht stimmen
+- Neuer Endpunkt `PUT /api/getraenke/sorten/:id/ausgeblendet`; `GET /sorten`
+  liefert ausgeblendete Sorten mit `ausgeblendet: true`, `GET /bestand` und
+  `GET /einkaufsliste` lassen sie weg. Sicherungen mit dem neuen Feld lassen
+  sich importieren
+
 ## 1.9.0
 
 Neue Oberfläche: dicht statt dekorativ, auf dem Handy und am Desktop gleich gut

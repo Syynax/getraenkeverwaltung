@@ -12,6 +12,7 @@ import {
   gruppenBestand,
   gruppenBestandFuerSoll,
   gruppeUnterWarnschwelle,
+  imBestand,
 } from './berechnung';
 
 const sorte = (teil: Partial<Sorte> = {}): Sorte => ({
@@ -143,6 +144,32 @@ test('Gruppe: inaktive Sorten zählen nicht mit', () => {
   ];
   const bedarf = ermittleBedarf(sorten, lager({ 1: 20, 2: 200 }), [gruppe({ sollBestand: 10 })]);
   assert.equal(bedarf.gruppen[0].aktuellerBestand, 1);
+});
+
+test('Ausgeblendete Sorte löst keine eigene Nachbestellung aus', () => {
+  const sorten = [sorte({ id: 1, sollBestand: 4, ausgeblendet: true })];
+  const bedarf = ermittleBedarf(sorten, lager({ 1: 0 }), []);
+  assert.deepEqual(bedarf.sorten, []);
+});
+
+test('Gruppe: ausgeblendete Sorten zählen weder für Soll noch Bestand', () => {
+  const sorten = [
+    sorte({ id: 1, sollBestand: 0, oberkategorieId: 1, flaschenProKasten: 20 }),
+    sorte({ id: 2, sollBestand: 0, oberkategorieId: 1, flaschenProKasten: 20, ausgeblendet: true }),
+  ];
+  const stand = lager({ 1: 20, 2: 200 });
+  const bedarf = ermittleBedarf(sorten, stand, [gruppe({ sollBestand: 10 })]);
+  assert.equal(bedarf.gruppen[0].aktuellerBestand, 1);
+  assert.deepEqual(bedarf.gruppen[0].sorten.map(s => s.id), [1]);
+  assert.equal(gruppenBestand(1, sorten, stand), 1);
+  assert.equal(gruppenBestandFuerSoll(1, sorten, stand), 1);
+});
+
+test('imBestand: nur aktive, nicht ausgeblendete Sorten', () => {
+  assert.equal(imBestand(sorte()), true);
+  assert.equal(imBestand(sorte({ ausgeblendet: false })), true);
+  assert.equal(imBestand(sorte({ ausgeblendet: true })), false);
+  assert.equal(imBestand(sorte({ aktiv: false })), false);
 });
 
 test('Gruppe: eine deaktivierte Oberkategorie greift nicht mehr', () => {

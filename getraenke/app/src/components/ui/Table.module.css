@@ -48,6 +48,12 @@
   color: var(--text-3);
 }
 
+/* Ausgeblendete Sorte: bleibt bedienbar, tritt aber zurück. */
+.ausgeblendet td,
+.ausgeblendet .muted {
+  color: var(--text-3);
+}
+
 .warn {
   color: var(--danger);
   font-weight: 600;

@@ -1,6 +1,7 @@
 import type { Sorte } from '../../../types/getraenke';
 import { Button, IconButton } from '../../../components/ui';
 import type { OffenerCode } from '../ScanTab';
+import { sortenLabel } from '../hilfen';
 import styles from '../ScanTab.module.css';
 
 interface ScanOffeneCodesProps {
@@ -70,7 +71,7 @@ export const ScanOffeneCodes: React.FC<ScanOffeneCodesProps> = ({
                 onChange={e => onAuswahl(offen.code, e.target.value ? Number(e.target.value) : '')}
               >
                 <option value="">— Sorte wählen —</option>
-                {sorten.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                {sorten.map(s => <option key={s.id} value={s.id}>{sortenLabel(s)}</option>)}
               </select>
               <Button
                 size="sm"

@@ -64,12 +64,18 @@ export interface GruppenBedarf {
  *
  * Eine Sorte ohne eigenen Soll und ohne Gruppe löst gar nichts aus.
  */
+/**
+ * Zählt die Sorte im Bestand mit? Gelöschte (inaktive) und ausgeblendete Sorten
+ * erscheinen weder im Lager noch im Einkauf noch in einer Gruppensumme.
+ */
+export const imBestand = (sorte: Sorte): boolean => sorte.aktiv && !sorte.ausgeblendet;
+
 export function ermittleBedarf(
   sorten: Sorte[],
   lagerJeSorte: (sorteId: number) => number,
   oberkategorien: Oberkategorie[],
 ): { sorten: SortenBedarf[]; gruppen: GruppenBedarf[] } {
-  const aktiveSorten = sorten.filter(s => s.aktiv);
+  const aktiveSorten = sorten.filter(imBestand);
   const gruppenNachId = new Map(oberkategorien.filter(g => g.aktiv).map(g => [g.id, g]));
 
   const einzeln: SortenBedarf[] = [];
@@ -129,7 +135,7 @@ export function gruppenBestand(
   lagerJeSorte: (sorteId: number) => number,
 ): number {
   return sorten
-    .filter(s => s.aktiv && s.oberkategorieId === gruppenId)
+    .filter(s => imBestand(s) && s.oberkategorieId === gruppenId)
     .reduce((summe, s) => summe + kaesten(s, lagerJeSorte(s.id)), 0);
 }
 
@@ -148,7 +154,7 @@ export function gruppenBestandFuerSoll(
   lagerJeSorte: (sorteId: number) => number,
 ): number {
   return sorten
-    .filter(s => s.aktiv
+    .filter(s => imBestand(s)
       && s.oberkategorieId === gruppenId
       && (s.sollBestand ?? SORTE_VORGABEN.sollBestand) <= 0)
     .reduce((summe, s) => summe + kaesten(s, lagerJeSorte(s.id)), 0);

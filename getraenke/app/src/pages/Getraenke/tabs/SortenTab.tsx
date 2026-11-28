@@ -1,11 +1,13 @@
 import { useMemo } from 'react';
-import type { BestandMitSorte } from '../../../types/getraenke';
+import type { Oberkategorie, Sorte } from '../../../types/getraenke';
 import { Button, IconButton, ViewHeader, cx } from '../../../components/ui';
 import t from '../../../components/ui/Table.module.css';
 import { formatDecimal } from '../hilfen';
 
 interface SortenTabProps {
-  bestand: BestandMitSorte[];
+  /** Alle Sorten, ausgeblendete eingeschlossen – hier holt man sie zurück. */
+  sorten: Sorte[];
+  oberkategorien: Oberkategorie[];
   onBearbeiten: (sorteId: number) => void;
   onNeueSorte: () => void;
   onOberkategorien: () => void;
@@ -14,18 +16,30 @@ interface SortenTabProps {
 
 const preis = (wert: number) => (wert > 0 ? formatDecimal(wert) : '–');
 
-/** Stammdaten aller aktiven Sorten als dichte Tabelle – Zeile antippen zum Bearbeiten. */
-export const SortenTab: React.FC<SortenTabProps> = ({ bestand, onBearbeiten, onNeueSorte, onOberkategorien, onZurueck }) => {
-  const zeilen = useMemo(
-    () => [...bestand].sort((a, b) => a.sorte.name.localeCompare(b.sorte.name, 'de')),
-    [bestand],
-  );
+/**
+ * Stammdaten aller Sorten als dichte Tabelle – Zeile antippen zum Bearbeiten.
+ * Ausgeblendete stehen gedimmt am Ende; im Bearbeiten-Dialog lassen sie sich
+ * wieder einblenden.
+ */
+export const SortenTab: React.FC<SortenTabProps> = ({
+  sorten, oberkategorien, onBearbeiten, onNeueSorte, onOberkategorien, onZurueck,
+}) => {
+  const zeilen = useMemo(() => {
+    const gruppeName = new Map(oberkategorien.map(g => [g.id, g.name]));
+    return [...sorten]
+      .sort((a, b) => Number(!!a.ausgeblendet) - Number(!!b.ausgeblendet) || a.name.localeCompare(b.name, 'de'))
+      .map(sorte => ({
+        sorte,
+        oberkategorieName: sorte.oberkategorieId != null ? gruppeName.get(sorte.oberkategorieId) ?? null : null,
+      }));
+  }, [sorten, oberkategorien]);
+  const ausgeblendet = sorten.filter(s => s.ausgeblendet).length;
 
   return (
     <>
       <ViewHeader
         title="Sorten"
-        meta={`${bestand.length}`}
+        meta={ausgeblendet > 0 ? `${sorten.length} · ${ausgeblendet} ausgeblendet` : `${sorten.length}`}
         zurueck={{ label: 'Mehr', onClick: onZurueck }}
         actions={(
           <>
@@ -59,14 +73,19 @@ export const SortenTab: React.FC<SortenTabProps> = ({ bestand, onBearbeiten, onN
           </thead>
           <tbody>
             {zeilen.map(({ sorte, oberkategorieName }) => (
-              <tr key={sorte.id} className={t.clickable} onClick={() => onBearbeiten(sorte.id)}>
+              <tr
+                key={sorte.id}
+                className={cx(t.clickable, sorte.ausgeblendet && t.ausgeblendet)}
+                onClick={() => onBearbeiten(sorte.id)}
+              >
                 <td className={t.fill}>
                   <button
                     type="button"
                     className={t.rowLink}
-                    title={sorte.name}
+                    title={sorte.ausgeblendet ? `${sorte.name} (ausgeblendet)` : sorte.name}
                     onClick={e => { e.stopPropagation(); onBearbeiten(sorte.id); }}
                   >
+                    {sorte.ausgeblendet && <><i className="fas fa-eye-slash" aria-label="Ausgeblendet"></i>{' '}</>}
                     {sorte.name}
                   </button>
                 </td>

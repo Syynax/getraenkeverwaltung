@@ -1,4 +1,4 @@
-import type { SorteFormData } from '../../types/getraenke';
+import type { Sorte, SorteFormData } from '../../types/getraenke';
 import type { GetraenkeDaten } from '../../hooks/useGetraenke';
 import { useConfirm, useNotify } from '../../components/ui';
 import { formatBestand, leereSorte, sorteToFormData } from './hilfen';
@@ -38,29 +38,67 @@ export const DialogHost: React.FC<DialogHostProps> = ({ dialog, setDialog, daten
   const schliessen = () => setDialog(null);
   const eintragVon = (sorteId: number) => daten.bestand.find(b => b.sorte.id === sorteId);
 
+  /** Was noch im Lager steht – nur bekannt, solange die Sorte im Bestand auftaucht. */
+  const lagerText = (sorte: Sorte): string | null => {
+    const lager = eintragVon(sorte.id)?.lager ?? 0;
+    return lager > 0 ? formatBestand(lager, sorte.flaschenProKasten) : null;
+  };
+
+  const ausblenden = async (sorte: Sorte) => {
+    const imLager = lagerText(sorte);
+    const ok = await askConfirm({
+      title: 'Sorte ausblenden?',
+      message: `${sorte.name} verschwindet aus Bestand, Einkauf und Inventur und löst keine Nachbestellung mehr aus.`
+        + (imLager ? ` Die ${imLager} im Lager zählen solange nicht mit.` : '')
+        + '\n\nUnter Mehr → Sorten lässt sie sich jederzeit wieder einblenden. Ein Eingang blendet sie von selbst wieder ein.',
+      confirmLabel: 'Ausblenden',
+    });
+    if (!ok) return;
+    try {
+      await daten.setSorteAusgeblendet(sorte.id, true);
+      schliessen();
+      notify('ok', `${sorte.name} ausgeblendet.`);
+    } catch (err) {
+      notify('error', fehlerText(err, 'Fehler beim Ausblenden'));
+    }
+  };
+
+  const einblenden = async (sorte: Sorte) => {
+    try {
+      await daten.setSorteAusgeblendet(sorte.id, false);
+      schliessen();
+      notify('ok', `${sorte.name} wieder eingeblendet.`);
+    } catch (err) {
+      notify('error', fehlerText(err, 'Fehler beim Einblenden'));
+    }
+  };
+
+  const loeschen = async (sorte: Sorte) => {
+    const imLager = lagerText(sorte);
+    const ok = await askConfirm({
+      title: 'Sorte löschen?',
+      message: (imLager ? `Achtung: Es stehen noch ${imLager} im Lager.\n\n` : '')
+        + `${sorte.name} wird gelöscht und lässt sich nicht zurückholen. Bisherige Buchungen bleiben im Verlauf `
+        + 'und im Kassenbericht erhalten.\n\nNur vorübergehend nicht im Sortiment? Dann lieber ausblenden.',
+      confirmLabel: 'Löschen',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await daten.deleteSorte(sorte.id);
+      schliessen();
+      notify('ok', `${sorte.name} gelöscht.`);
+    } catch (err) {
+      notify('error', fehlerText(err, 'Fehler beim Löschen'));
+    }
+  };
+
   switch (dialog.art) {
     case 'sorteDetail': {
       const eintrag = eintragVon(dialog.sorteId);
       if (!eintrag) return null;
       const { sorte } = eintrag;
       const empfohlen = daten.einkaufsliste.sorten.find(e => e.sorte.id === sorte.id)?.empfohleneBestellung ?? 0;
-
-      const deaktivieren = async () => {
-        const ok = await askConfirm({
-          title: 'Sorte deaktivieren?',
-          message: `${sorte.name} wird ausgeblendet. Buchungen bleiben erhalten.`,
-          confirmLabel: 'Deaktivieren',
-          danger: true,
-        });
-        if (!ok) return;
-        try {
-          await daten.deleteSorte(sorte.id);
-          schliessen();
-          notify('ok', `${sorte.name} deaktiviert.`);
-        } catch (err) {
-          notify('error', fehlerText(err, 'Fehler beim Deaktivieren'));
-        }
-      };
 
       return (
         <SorteDetailDialog
@@ -74,7 +112,8 @@ export const DialogHost: React.FC<DialogHostProps> = ({ dialog, setDialog, daten
           }}
           onKorrigieren={() => setDialog({ art: 'bestandKorrektur', sorteId: sorte.id })}
           onBearbeiten={() => setDialog({ art: 'sorte', sorteId: sorte.id })}
-          onDeaktivieren={() => void deaktivieren()}
+          onAusblenden={() => void ausblenden(sorte)}
+          onLoeschen={() => void loeschen(sorte)}
           onClose={schliessen}
         />
       );
@@ -103,6 +142,9 @@ export const DialogHost: React.FC<DialogHostProps> = ({ dialog, setDialog, daten
             }
             schliessen();
           }}
+          ausgeblendet={sorte?.ausgeblendet ?? false}
+          onAusblendenUmschalten={sorte ? () => void (sorte.ausgeblendet ? einblenden(sorte) : ausblenden(sorte)) : undefined}
+          onLoeschen={sorte ? () => void loeschen(sorte) : undefined}
           onClose={schliessen}
         />
       );

@@ -144,6 +144,14 @@
   color: var(--danger);
 }
 
+.aktionHinweis {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-4);
+  border-bottom: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
 /* Listen in Dialogen (Oberkategorien, Inventur-Ergebnis). */
 .liste {
   margin: 0 calc(-1 * var(--sp-4));
